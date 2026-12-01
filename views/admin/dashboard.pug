@@ -30,11 +30,7 @@ html(lang="es")
                         p.admin-eyebrow Panel administrativo
                         h1 ¡Hola, #{ adminHeaderName || adminName }!
                         p Aquí tienes un resumen general de la operación de SaludVital.
-                    aside.admin-date-card
-                        p= new Intl.DateTimeFormat("es-CO", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "America/Bogota" }).format(new Date(dashboard.generatedAt))
-                        span.admin-date-icon(aria-hidden="true") ▣
-                        strong Hoy es un buen día
-                        small para seguir cuidando de más personas
+                    include partials/admin-date-card.pug
                 section.admin-metric-grid(aria-label="Indicadores principales")
                     article.admin-metric-card.metric-users
                         span.admin-metric-icon(aria-hidden="true")
