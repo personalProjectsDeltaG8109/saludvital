@@ -208,6 +208,102 @@
     line-height: 1.5;
 }
 
+.admin-notification-provider-check {
+    display: grid;
+    align-content: start;
+    gap: 9px;
+    min-width: 0;
+    padding: 13px;
+    border: 1px solid #dceafa;
+    border-radius: 12px;
+    background: #f7fbff;
+}
+
+.admin-notification-provider-check h3 {
+    margin: 0;
+    color: #123b73;
+    font-size: 0.92rem;
+}
+
+.admin-notification-provider-check p,
+.admin-notification-provider-check label {
+    margin: 0;
+    color: #526b88;
+    font-size: 0.78rem;
+    line-height: 1.45;
+}
+
+.admin-notification-provider-check label {
+    color: #123b73;
+    font-weight: 600;
+}
+
+.admin-notification-check-input {
+    width: 100%;
+    min-width: 0;
+    min-height: 42px;
+    padding: 9px 11px;
+    border: 1px solid #cfe0f3;
+    border-radius: 9px;
+    background: #fff;
+    color: #123b73;
+    font: inherit;
+}
+
+.admin-notification-check-input:focus-visible,
+.admin-notification-check-button:focus-visible {
+    outline: 3px solid rgb(22 141 226 / 28%);
+    outline-offset: 2px;
+}
+
+.admin-notification-check-button {
+    justify-self: start;
+    min-height: 40px;
+    padding: 9px 14px;
+    border: 1px solid #0069b4;
+    border-radius: 9px;
+    background: #0069b4;
+    color: #fff;
+    font: inherit;
+    font-size: 0.82rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.admin-notification-check-button:disabled {
+    border-color: #b7c9db;
+    background: #e7eef6;
+    color: #71849b;
+    cursor: not-allowed;
+}
+
+.admin-notification-provider-check .admin-notification-check-warning {
+    color: #85530a;
+}
+
+.admin-notification-provider-check .admin-notification-check-result {
+    padding: 10px;
+    border-radius: 8px;
+    color: #123b73;
+    background: #e7f2ff;
+}
+
+.admin-notification-check-result.is-accepted,
+.admin-notification-check-result.is-verified {
+    color: #087d50;
+    background: #e4f8ef;
+}
+
+.admin-notification-check-result.is-error {
+    color: #a22121;
+    background: #fff0f0;
+}
+
+.admin-notification-check-result.is-loading {
+    color: #35547e;
+    background: #edf4fb;
+}
+
 @media (max-width: 1000px) {
     .admin-notification-settings-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
