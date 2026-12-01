@@ -50,6 +50,40 @@ try {
     if ((await page.locator(".admin-notification-settings-card").count()) !== 3) {
         throw new Error("The settings page should render the three supported providers.");
     }
+    if (
+        (await page
+            .locator('.admin-notification-settings-icon.is-whatsapp img[src*="whatsapp"]')
+            .count()) !== 1 ||
+        (await page
+            .locator(
+                '.admin-notification-settings-icon.is-email use[href="#admin-whatsapp-icon-mail"]',
+            )
+            .count()) !== 1 ||
+        (await page
+            .locator(
+                '.admin-notification-settings-icon.is-sms use[href="#admin-whatsapp-icon-phone"]',
+            )
+            .count()) !== 1
+    ) {
+        throw new Error("Each provider should use its matching project channel icon.");
+    }
+    if (
+        (await page
+            .getByRole("link", { name: "Volver a notificaciones" })
+            .locator(
+                ".admin-notification-settings-backlink-svg use[href='#admin-whatsapp-icon-file-text']",
+            )
+            .count()) !== 1
+    ) {
+        throw new Error("The return link should use the shared history icon instead of an arrow.");
+    }
+    if (
+        (await page
+            .locator(".admin-notifications-heading-icon use[href='#admin-whatsapp-icon-settings']")
+            .count()) !== 1
+    ) {
+        throw new Error("The page heading should show the shared settings gear icon.");
+    }
     if (await page.getByText("Conectado", { exact: true }).count()) {
         throw new Error(
             "Environment configuration must not be presented as provider connectivity.",
