@@ -1,5 +1,5 @@
 import "dotenv/config";
-import { sendSms } from "../src/modules/patient/services/smsService.js";
+import { getInalambriaSmsJobStatus, sendSms } from "../src/modules/patient/services/smsService.js";
 import { isTestRecipientAllowed } from "../src/modules/patient/services/notificationTestRecipientPolicy.js";
 
 // Read the destination from the command line instead of hard-coding a phone number.
@@ -23,8 +23,21 @@ if (process.env.NODE_ENV === "production") {
             body: "SaludVital: este es un mensaje de prueba.",
         });
 
-        console.log(`Inalambria accepted the SMS. Transaction: ${result.id || "unavailable"}`);
+        console.log(`Inalambria Express accepted the SMS. Job ID: ${result.id}`);
         console.log(`Provider response: ${result.status}`);
+
+        try {
+            const jobStatus = await getInalambriaSmsJobStatus(result.id);
+            console.log(`Provider job status: ${jobStatus.jobStatus}`);
+            if (jobStatus.deliveryStatus) {
+                console.log(`SMS delivery status: ${jobStatus.deliveryStatus}`);
+            } else {
+                console.log("SMS delivery is not confirmed yet.");
+            }
+        } catch {
+            // A job lookup can be temporarily unavailable after the send was accepted.
+            console.log("SMS delivery status is not available yet.");
+        }
     } catch (error) {
         // Show the error without printing credentials or configuration values.
         console.error(`SMS could not be sent: ${error.message}`);
