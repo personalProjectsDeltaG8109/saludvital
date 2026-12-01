@@ -6,10 +6,12 @@ const inValues = Symbol("in");
 const like = Symbol("like");
 const or = Symbol("or");
 const and = Symbol("and");
+const literal = jest.fn((value) => ({ literal: value }));
 
 jest.unstable_mockModule("sequelize", () => ({
     col: jest.fn((value) => value),
     fn: jest.fn((...values) => values),
+    literal,
     where: jest.fn((...values) => values),
     Op: { gte, lt, in: inValues, like, or, and },
 }));
@@ -364,6 +366,21 @@ describe("administrator notification dashboard service", () => {
         expect(data.rows[0].messagePreview).toBe(
             "Plantilla de WhatsApp administrada por el proveedor; texto no almacenado.",
         );
+    });
+
+    test("uses safe fixed JSON paths for appointment search and preview fields", async () => {
+        await getAdminNotificationDashboard({ search: "2026-11-30" });
+
+        const listQuery = Notification.findAndCountAll.mock.calls[0][0];
+        expect(listQuery.attributes).toContainEqual([
+            { literal: "JSON_UNQUOTE(JSON_EXTRACT(`Notification`.`payload`, '$.date'))" },
+            "payloadDate",
+        ]);
+        expect(listQuery.attributes).toContainEqual([
+            { literal: "JSON_UNQUOTE(JSON_EXTRACT(`Notification`.`payload`, '$.time'))" },
+            "payloadTime",
+        ]);
+        expect(listQuery.where[and]).toEqual(expect.any(Array));
     });
 
     test("builds an appointment preview from the persisted non-clinical date and time", async () => {
