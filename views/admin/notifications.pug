@@ -1,3 +1,5 @@
+include partials/admin-whatsapp-icon-mixins.pug
+
 doctype html
 html(lang="es")
     head
@@ -10,6 +12,7 @@ html(lang="es")
         link(rel="stylesheet", href="/css/admin-dashboard.css")
         link(rel="stylesheet", href="/css/admin-notifications.css")
     body.admin-app.admin-notifications-page(data-notifications-page)
+        include partials/admin-whatsapp-icon-sprite.pug
         include partials/admin-shell.pug
         +adminSidebar("notifications")
         .admin-main-shell
@@ -32,7 +35,7 @@ html(lang="es")
                             h1 Notificaciones
                             p Gestiona y consulta el historial de notificaciones enviadas desde el sistema
                     a.admin-notifications-settings(href="/admin/notifications/settings")
-                        span(aria-hidden="true") ⚙
+                        +adminWhatsappIcon("settings", "admin-notifications-inline-icon")
                         | Configuración de notificaciones
 
                 section.admin-notifications-loading(
@@ -41,7 +44,7 @@ html(lang="es")
                     data-notifications-loading
                 )
                     span.admin-notifications-spinner(aria-hidden="true")
-                    | Cargando notificaciones...
+                    span Cargando notificaciones...
                 section.admin-notifications-error(role="alert", data-notifications-error, hidden)
                     h2 No pudimos cargar las notificaciones
                     p(data-notifications-error-message) Inténtalo de nuevo en unos momentos.
@@ -50,29 +53,33 @@ html(lang="es")
                 .admin-notifications-results(data-notifications-results, hidden)
                     section.admin-notifications-metrics(aria-label="Resumen de notificaciones")
                         article.admin-notification-metric
-                            span.admin-notification-metric-icon.is-blue(aria-hidden="true") ➤
+                            span.admin-notification-metric-icon.is-blue(aria-hidden="true")
+                                +adminWhatsappIcon("send", "")
                             div
                                 p Total enviadas
                                 strong(data-notification-metric="totalSent") —
-                                small Aceptadas por el proveedor; puede faltar confirmación final
+                                small(data-notification-metric-description="totalSent") Aceptadas por los proveedores; puede faltar confirmación final.
                         article.admin-notification-metric
-                            span.admin-notification-metric-icon.is-green(aria-hidden="true") ✓
+                            span.admin-notification-metric-icon.is-green(aria-hidden="true")
+                                +adminWhatsappIcon("check-circle", "")
                             div
                                 p Entregadas
                                 strong(data-notification-metric="delivered") —
-                                small Confirmadas por Meta como entregadas o leídas
+                                small(data-notification-metric-description="delivered") Confirmadas por Meta (WhatsApp) o Inalambria (SMS).
                         article.admin-notification-metric
-                            span.admin-notification-metric-icon.is-red(aria-hidden="true") !
+                            span.admin-notification-metric-icon.is-red(aria-hidden="true")
+                                +adminWhatsappIcon("alert-circle", "")
                             div
                                 p Fallidas
                                 strong(data-notification-metric="failed") —
-                                small Fallo del envío o entrega fallida reportada por Meta
+                                small(data-notification-metric-description="failed") Errores de envío o fallos de entrega reportados por cada proveedor.
                         article.admin-notification-metric
-                            span.admin-notification-metric-icon.is-amber(aria-hidden="true") ◷
+                            span.admin-notification-metric-icon.is-amber(aria-hidden="true")
+                                +adminWhatsappIcon("clock", "")
                             div
                                 p Pendientes
                                 strong(data-notification-metric="pending") —
-                                small En cola, en proceso o sin confirmación final de entrega
+                                small(data-notification-metric-description="pending") En cola, en proceso o aceptadas sin confirmación final.
 
                     section.admin-notifications-history(
                         aria-labelledby="admin-notifications-history-title"
@@ -81,34 +88,45 @@ html(lang="es")
                             div
                                 h2#admin-notifications-history-title Historial de notificaciones
                                 p(data-notifications-count) —
-                            a.admin-notifications-settings-link(
-                                href="/admin/whatsapp?tab=settings"
-                            ) Configuración de canales
                         nav.admin-notifications-channels(aria-label="Filtrar por canal")
                             button.is-active(
                                 type="button",
                                 aria-pressed="true",
                                 data-notification-channel="all"
-                            ) Todas
+                            )
+                                +adminWhatsappIcon("list", "admin-notifications-tab-icon")
+                                span Todas
                             button(
                                 type="button",
+                                aria-label="Correo electrónico",
                                 aria-pressed="false",
                                 data-notification-channel="Email"
-                            ) ✉ Correo electrónico
+                            )
+                                +adminWhatsappIcon("mail", "admin-notifications-tab-icon is-email")
+                                span.admin-notifications-channel-label-wide Correo electrónico
+                                span.admin-notifications-channel-label-compact(aria-hidden="true") Correo
                             button(
                                 type="button",
                                 aria-pressed="false",
                                 data-notification-channel="WhatsApp"
-                            ) WhatsApp
+                            )
+                                img.admin-notifications-tab-brand(
+                                    src="/brand/whatsapp-svgrepo-com.svg",
+                                    alt="",
+                                    aria-hidden="true"
+                                )
+                                span WhatsApp
                             button(
                                 type="button",
                                 aria-pressed="false",
                                 data-notification-channel="SMS"
-                            ) ▤ SMS
+                            )
+                                +adminWhatsappIcon("phone", "admin-notifications-tab-icon is-sms")
+                                span SMS
                         form.admin-notifications-filters(role="search", data-notifications-filters)
                             label.admin-notifications-search
                                 span.admin-notifications-sr-only Buscar notificaciones
-                                span(aria-hidden="true") ⌕
+                                +adminWhatsappIcon("search", "admin-notifications-search-icon")
                                 input(
                                     type="search",
                                     name="search",
@@ -165,7 +183,7 @@ html(lang="es")
                             hidden
                         )
                         p.admin-notifications-delivery-note(data-notifications-delivery-note)
-                            | “Entregadas” requiere confirmación de Meta. Resend e Inalambria informan aceptación, pero no una confirmación final de entrega.
+                            | WhatsApp y SMS tienen confirmación final mediante eventos de Meta e Inalambria. Para correo, Resend informa aceptación, pero esta integración no registra confirmación de entrega.
                         p.admin-notifications-delivery-note
                             | Las vistas previas se limitan a datos no clínicos. El texto de las plantillas de WhatsApp no se conserva en SaludVital.
                         .admin-notifications-empty(role="status", data-notifications-empty, hidden)
@@ -208,15 +226,27 @@ html(lang="es")
                     aria-describedby="notification-detail-note"
                 )
                     header.admin-notification-detail-header
+                        span.admin-notification-detail-icon(aria-hidden="true")
+                            +adminWhatsappIcon("bell", "")
                         div
                             p.admin-notifications-eyebrow Historial de comunicación
                             h2#notification-detail-title Detalle de la notificación
+                            p.admin-notification-detail-subtitle Revisa el estado y los eventos disponibles para este mensaje.
                         button.admin-notification-detail-close(
                             type="button",
                             aria-label="Cerrar detalle",
                             data-notification-detail-close,
                             autofocus
-                        ) ×
+                        )
+                            svg(
+                                viewBox="0 0 24 24",
+                                fill="none",
+                                stroke="currentColor",
+                                stroke-width="1.8",
+                                stroke-linecap="round",
+                                aria-hidden="true"
+                            )
+                                path(d="M6 6l12 12M18 6 6 18")
                     p.admin-notification-detail-loading(
                         role="status",
                         aria-live="polite",
@@ -232,7 +262,8 @@ html(lang="es")
                         section.admin-notification-detail-section(
                             aria-labelledby="notification-detail-information-title"
                         )
-                            h3#notification-detail-information-title Información registrada
+                            h3#notification-detail-information-title Datos del envío
+                            p.admin-notification-detail-section-intro Información disponible sobre el mensaje, su destinatario y el proveedor.
                             dl.admin-notification-detail-fields(data-notification-detail-fields)
                         section.admin-notification-detail-section(
                             data-notification-detail-appointment,
@@ -241,7 +272,7 @@ html(lang="es")
                         section.admin-notification-detail-section(
                             aria-labelledby="notification-detail-events-title"
                         )
-                            h3#notification-detail-events-title Eventos disponibles
+                            h3#notification-detail-events-title Historial del envío
                             p#notification-detail-note.admin-notification-detail-note(
                                 data-notification-detail-note
                             )

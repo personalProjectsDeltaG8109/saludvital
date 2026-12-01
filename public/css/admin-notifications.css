@@ -6,6 +6,24 @@
     --notification-amber: #d97706;
 }
 
+.admin-notifications-page .admin-whatsapp-icon-svg {
+    display: block;
+    width: 22px;
+    height: 22px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.admin-notifications-page .admin-whatsapp-icon-sprite {
+    position: absolute;
+    width: 0;
+    height: 0;
+    overflow: hidden;
+}
+
 .admin-notification-settings-page {
     --notification-blue: #168de2;
     --notification-navy: #123b73;
@@ -370,6 +388,11 @@
     height: 34px;
 }
 
+.admin-notifications-page .admin-notifications-inline-icon {
+    width: 18px;
+    height: 18px;
+}
+
 .admin-notifications-title h1 {
     margin: 0;
     color: #071b7a;
@@ -445,8 +468,11 @@
     width: 58px;
     height: 58px;
     border-radius: 15px;
-    font-size: 1.7rem;
-    font-weight: 800;
+}
+
+.admin-notification-metric-icon .admin-whatsapp-icon-svg {
+    width: 26px;
+    height: 26px;
 }
 
 .admin-notification-metric-icon.is-blue {
@@ -531,6 +557,10 @@
 }
 
 .admin-notifications-channels button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
     min-height: 42px;
     padding: 8px 10px;
     border: 0;
@@ -540,6 +570,20 @@
     font: inherit;
     font-size: 0.86rem;
     cursor: pointer;
+}
+
+.admin-notifications-page .admin-notifications-tab-icon {
+    width: 19px;
+    height: 19px;
+    flex: 0 0 auto;
+}
+
+.admin-notifications-tab-brand {
+    display: block;
+    width: 19px;
+    height: 19px;
+    flex: 0 0 auto;
+    object-fit: contain;
 }
 
 .admin-notifications-channels button:hover:not(:disabled) {
@@ -585,11 +629,12 @@
     align-items: center;
 }
 
-.admin-notifications-search > span:not(.admin-notifications-sr-only) {
+.admin-notifications-page .admin-notifications-search-icon {
     position: absolute;
     left: 12px;
     color: #7790ad;
-    font-size: 1.3rem;
+    width: 18px;
+    height: 18px;
 }
 
 .admin-notifications-filters input,
@@ -684,6 +729,45 @@
     vertical-align: middle;
 }
 
+.admin-notifications-channel-cell {
+    text-align: center;
+}
+
+.admin-notifications-channel-content {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    white-space: nowrap;
+}
+
+.admin-notifications-channel-icon {
+    display: grid;
+    flex: 0 0 auto;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 11px;
+    color: #0874d1;
+    background: #e8f4ff;
+}
+
+.admin-notifications-channel-icon img,
+.admin-notifications-channel-icon svg {
+    display: block;
+    width: 20px;
+    height: 20px;
+    object-fit: contain;
+}
+
+.admin-notifications-channel-icon svg {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
 .admin-notifications-table tr:last-child td {
     border-bottom: 0;
 }
@@ -729,6 +813,9 @@
 }
 
 .admin-notification-detail-dialog {
+    position: fixed;
+    inset: 0;
+    margin: auto;
     width: min(720px, calc(100vw - 32px));
     max-width: 720px;
     max-height: min(84vh, 900px);
@@ -775,6 +862,34 @@
     font-size: 1.35rem;
 }
 
+.admin-notification-detail-header > div {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.admin-notification-detail-subtitle {
+    margin: 6px 0 0;
+    color: #526b88;
+    font-size: 0.85rem;
+    line-height: 1.45;
+}
+
+.admin-notification-detail-icon {
+    display: grid;
+    flex: 0 0 auto;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 13px;
+    color: #0874d1;
+    background: #e3f1ff;
+}
+
+.admin-notification-detail-icon .admin-whatsapp-icon-svg {
+    width: 22px;
+    height: 22px;
+}
+
 .admin-notification-detail-close {
     display: grid;
     flex: 0 0 auto;
@@ -786,8 +901,13 @@
     color: #315274;
     background: #fff;
     font: inherit;
-    font-size: 1.25rem;
     cursor: pointer;
+}
+
+.admin-notification-detail-close svg {
+    display: block;
+    width: 18px;
+    height: 18px;
 }
 
 .admin-notification-detail-dialog button:focus-visible {
@@ -862,8 +982,30 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 4px 14px;
-    padding: 12px 0;
+    padding: 14px 0 14px 23px;
     border-top: 1px solid #edf2f8;
+}
+
+.admin-notification-detail-events li::before {
+    position: absolute;
+    top: 18px;
+    left: 2px;
+    width: 9px;
+    height: 9px;
+    border: 2px solid #168de2;
+    border-radius: 50%;
+    background: #fff;
+    content: "";
+}
+
+.admin-notification-detail-events li:not(:last-child)::after {
+    position: absolute;
+    top: 30px;
+    bottom: -1px;
+    left: 7px;
+    width: 1px;
+    background: #cfe2f5;
+    content: "";
 }
 
 .admin-notification-detail-events li strong {
@@ -1129,7 +1271,11 @@
         width: 38px;
         height: 38px;
         border-radius: 11px;
-        font-size: 1.2rem;
+    }
+
+    .admin-notification-metric-icon .admin-whatsapp-icon-svg {
+        width: 21px;
+        height: 21px;
     }
 
     .admin-notification-metric p {
@@ -1141,7 +1287,9 @@
     }
 
     .admin-notification-metric small {
-        display: none;
+        display: block;
+        font-size: 0.64rem;
+        line-height: 1.35;
     }
 
     .admin-notifications-history {
@@ -1160,10 +1308,17 @@
     }
 
     .admin-notifications-channels button {
+        gap: 3px;
         min-height: 38px;
         padding: 6px 2px;
         font-size: 0.66rem;
         overflow-wrap: anywhere;
+    }
+
+    .admin-notifications-page .admin-notifications-tab-icon,
+    .admin-notifications-tab-brand {
+        width: 16px;
+        height: 16px;
     }
 
     .admin-notifications-filters {
@@ -1262,7 +1417,32 @@
     }
 
     .admin-notification-detail-header {
+        align-items: center;
         padding: 16px 16px 12px;
+    }
+
+    .admin-notification-detail-icon {
+        width: 36px;
+        height: 36px;
+        border-radius: 10px;
+    }
+
+    .admin-notification-detail-icon .admin-whatsapp-icon-svg {
+        width: 19px;
+        height: 19px;
+    }
+
+    .admin-notification-detail-header h2 {
+        font-size: 1.05rem;
+    }
+
+    .admin-notification-detail-subtitle {
+        font-size: 0.76rem;
+    }
+
+    .admin-notification-detail-close {
+        width: 36px;
+        height: 36px;
     }
 
     .admin-notification-detail-dialog [data-notification-detail-content] {
@@ -1283,6 +1463,20 @@
 
     .admin-notification-detail-fields dd {
         margin-bottom: 7px;
+    }
+
+    .admin-notification-detail-events li {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 5px;
+        padding-block: 12px;
+    }
+
+    .admin-notification-detail-events li time {
+        grid-row: 2;
+    }
+
+    .admin-notification-detail-events li p {
+        grid-row: 3;
     }
 
     .admin-notifications-mobile-failure {
