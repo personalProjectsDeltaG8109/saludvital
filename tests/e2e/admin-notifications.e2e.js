@@ -42,6 +42,13 @@ const smsNotification = {
     providerStatus: "Entregado por Inalambria",
 };
 
+const emailNotification = {
+    ...notification,
+    id: 3,
+    channel: "Correo electrónico",
+    providerStatus: "Sin confirmación final del proveedor",
+};
+
 function responseData(pageNumber, rows = [notification]) {
     return {
         period: { days: 30, start: "2026-10-01T05:00:00.000Z", end: "2026-10-31T05:00:00.000Z" },
@@ -81,7 +88,9 @@ try {
                 ? []
                 : url.searchParams.get("channel") === "SMS"
                   ? [smsNotification]
-                  : [notification];
+                  : url.searchParams.get("channel") === "Email"
+                    ? [emailNotification]
+                    : [notification];
         return route.fulfill({
             status: 200,
             contentType: "application/json",
@@ -170,6 +179,77 @@ try {
     await page.addScriptTag({ content: notificationsScript });
     await page.waitForSelector("[data-notifications-results]:not([hidden])");
 
+    const settingsLinks = page.locator(
+        ".admin-notifications-heading > .admin-notifications-settings",
+    );
+    if ((await settingsLinks.count()) !== 1) {
+        throw new Error("The notification dashboard should show one settings link.");
+    }
+    if ((await settingsLinks.getAttribute("href")) !== "/admin/notifications/settings") {
+        throw new Error("The settings link should open the shared notification settings page.");
+    }
+    if (
+        !(
+            await page.locator('[data-notification-metric-description="delivered"]').innerText()
+        ).includes("Meta")
+    ) {
+        throw new Error("All-channel metrics should explain provider delivery confirmations.");
+    }
+    if (
+        (await page
+            .locator(".admin-notifications-mobile-item .admin-notifications-channel-icon")
+            .first()
+            .locator("svg, img")
+            .count()) !== 1
+    ) {
+        throw new Error("Mobile notification cards should use a real channel icon.");
+    }
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const channelCell = page.locator(".admin-notifications-channel-cell").first();
+    const channelIconGroup = channelCell.locator(".admin-notifications-channel-content");
+    const channelCellBounds = await channelCell.boundingBox();
+    const channelIconBounds = await channelIconGroup.boundingBox();
+    if (
+        Math.abs(
+            channelIconBounds.x +
+                channelIconBounds.width / 2 -
+                channelCellBounds.x -
+                channelCellBounds.width / 2,
+        ) > 2
+    ) {
+        throw new Error("Channel icons and labels should be centered within their table column.");
+    }
+    await page.setViewportSize({ width: 375, height: 812 });
+
+    await page.getByRole("button", { name: "Correo electrónico" }).click();
+    await page.waitForTimeout(30);
+    if (
+        !(
+            await page.locator('[data-notification-metric-description="totalSent"]').innerText()
+        ).includes("Resend")
+    ) {
+        throw new Error("Email metrics should name Resend as their provider.");
+    }
+    if (
+        !(
+            await page.locator('[data-notification-metric-description="delivered"]').innerText()
+        ).includes("no registra")
+    ) {
+        throw new Error(
+            "Email metrics must not claim a delivery confirmation the integration lacks.",
+        );
+    }
+    await page.getByRole("button", { name: /WhatsApp/ }).click();
+    await page.waitForTimeout(30);
+    if (
+        !(
+            await page.locator('[data-notification-metric-description="delivered"]').innerText()
+        ).includes("Meta")
+    ) {
+        throw new Error("WhatsApp metrics should use Meta delivery information.");
+    }
+
     if ((await page.locator("[data-notifications-mobile-list]").isVisible()) !== true) {
         throw new Error("The mobile notification list should be visible at phone width.");
     }
@@ -196,6 +276,47 @@ try {
     await detailButton.click();
     const detailDialog = page.locator("[data-notification-detail-dialog]");
     await detailDialog.waitFor({ state: "visible" });
+    const dialogBounds = await detailDialog.boundingBox();
+    const viewport = page.viewportSize();
+    if (Math.abs(dialogBounds.x + dialogBounds.width / 2 - viewport.width / 2) > 2) {
+        throw new Error("The notification detail dialog should be centered on the screen.");
+    }
+    if ((await detailDialog.locator(".admin-notification-detail-close svg").count()) !== 1) {
+        throw new Error("The close button should use the centered vector icon.");
+    }
+    const closeButtonBounds = await detailDialog
+        .locator(".admin-notification-detail-close")
+        .boundingBox();
+    const closeIconBounds = await detailDialog
+        .locator(".admin-notification-detail-close svg")
+        .boundingBox();
+    if (
+        Math.abs(
+            closeIconBounds.x +
+                closeIconBounds.width / 2 -
+                closeButtonBounds.x -
+                closeButtonBounds.width / 2,
+        ) > 1 ||
+        Math.abs(
+            closeIconBounds.y +
+                closeIconBounds.height / 2 -
+                closeButtonBounds.y -
+                closeButtonBounds.height / 2,
+        ) > 1
+    ) {
+        throw new Error("The close icon should be centered inside its button.");
+    }
+    const eventHeadingBounds = await detailDialog
+        .locator("[data-notification-detail-events] li strong")
+        .first()
+        .boundingBox();
+    const eventItemBounds = await detailDialog
+        .locator("[data-notification-detail-events] li")
+        .first()
+        .boundingBox();
+    if (eventHeadingBounds.x - eventItemBounds.x < 18) {
+        throw new Error("Timeline event text should have space beside its marker.");
+    }
     await page.getByText("Notificación registrada").waitFor();
     if ((await detailDialog.locator("img").count()) !== 0) {
         throw new Error("Notification event text must not be rendered as executable HTML.");
@@ -213,6 +334,14 @@ try {
     }
 
     await page.getByRole("button", { name: /SMS/ }).click();
+    await page.waitForTimeout(30);
+    if (
+        !(
+            await page.locator('[data-notification-metric-description="delivered"]').innerText()
+        ).includes("Inalambria")
+    ) {
+        throw new Error("SMS metrics should use Inalambria delivery information.");
+    }
     await page
         .locator("[data-notifications-mobile-list] .admin-notifications-provider-status")
         .filter({ hasText: "Entregado por Inalambria" })
@@ -228,6 +357,22 @@ try {
     }
     await page.keyboard.press("Escape");
     await detailDialog.waitFor({ state: "hidden" });
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await smsDetailButton.click();
+    await detailDialog.waitFor({ state: "visible" });
+    const desktopDialogBounds = await detailDialog.boundingBox();
+    const desktopViewport = page.viewportSize();
+    if (
+        Math.abs(
+            desktopDialogBounds.x + desktopDialogBounds.width / 2 - desktopViewport.width / 2,
+        ) > 2
+    ) {
+        throw new Error("The notification detail dialog should be centered on desktop too.");
+    }
+    await page.keyboard.press("Escape");
+    await detailDialog.waitFor({ state: "hidden" });
+    await page.setViewportSize({ width: 375, height: 812 });
 
     await page.getByRole("button", { name: /WhatsApp/ }).click();
     await page.locator("[data-notification-search]").fill("Laura");
