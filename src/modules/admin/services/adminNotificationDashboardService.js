@@ -1,4 +1,4 @@
-import { col, fn, Op, where } from "sequelize";
+import { col, fn, literal, Op, where } from "sequelize";
 import { Notification, Patient } from "../../../models/associations.js";
 import {
     getProviderStatusLabel,
@@ -13,6 +13,10 @@ const SUPPORTED_PERIODS = [7, 30, 90];
 const PAGE_SIZE = 8;
 const MAX_PAGE = 10_000;
 const MAX_CUSTOM_RANGE_DAYS = 366;
+const APPOINTMENT_DATE_JSON_EXPRESSION =
+    "JSON_UNQUOTE(JSON_EXTRACT(`Notification`.`payload`, '$.date'))";
+const APPOINTMENT_TIME_JSON_EXPRESSION =
+    "JSON_UNQUOTE(JSON_EXTRACT(`Notification`.`payload`, '$.time'))";
 
 const CHANNEL_LABELS = {
     Email: "Correo electrónico",
@@ -137,10 +141,10 @@ function buildSearchConditions(search) {
         }),
         { recipient_address: { [Op.like]: pattern } },
         { event_type: { [Op.like]: pattern } },
-        where(fn("JSON_UNQUOTE", fn("JSON_EXTRACT", col("Notification.payload"), "$.date")), {
+        where(literal(APPOINTMENT_DATE_JSON_EXPRESSION), {
             [Op.like]: pattern,
         }),
-        where(fn("JSON_UNQUOTE", fn("JSON_EXTRACT", col("Notification.payload"), "$.time")), {
+        where(literal(APPOINTMENT_TIME_JSON_EXPRESSION), {
             [Op.like]: pattern,
         }),
     ];
@@ -407,8 +411,8 @@ function buildListQuery(filters, range) {
             "created_at",
             "updated_at",
             // Select only appointment date/time for the safe preview.
-            [fn("JSON_UNQUOTE", fn("JSON_EXTRACT", col("payload"), "$.date")), "payloadDate"],
-            [fn("JSON_UNQUOTE", fn("JSON_EXTRACT", col("payload"), "$.time")), "payloadTime"],
+            [literal(APPOINTMENT_DATE_JSON_EXPRESSION), "payloadDate"],
+            [literal(APPOINTMENT_TIME_JSON_EXPRESSION), "payloadTime"],
         ],
         include: [
             {
