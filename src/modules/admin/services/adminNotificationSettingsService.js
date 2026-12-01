@@ -1,7 +1,15 @@
+import { getNotificationProviderCheckAvailability } from "./adminNotificationProviderCheckService.js";
+
 const CHANNEL_CONFIGURATION = [
     {
         key: "whatsapp",
         provider: "Meta WhatsApp Cloud API",
+        checkMode: "read-only",
+        checkEnvironmentVariables: [
+            "META_WHATSAPP_ACCESS_TOKEN",
+            "META_WHATSAPP_PHONE_NUMBER_ID",
+            "META_WHATSAPP_API_VERSION",
+        ],
         requiredEnvironmentVariables: [
             "META_WHATSAPP_ACCESS_TOKEN",
             "META_WHATSAPP_PHONE_NUMBER_ID",
@@ -36,6 +44,8 @@ const CHANNEL_CONFIGURATION = [
     {
         key: "email",
         provider: "Resend",
+        checkMode: "test-send",
+        checkEnvironmentVariables: ["RESEND_API_KEY", "RESEND_FROM_EMAIL"],
         requiredEnvironmentVariables: ["RESEND_API_KEY", "RESEND_FROM_EMAIL"],
         configuredDetails: [
             ["RESEND_API_KEY", "Credenciales de acceso"],
@@ -45,12 +55,11 @@ const CHANNEL_CONFIGURATION = [
     },
     {
         key: "sms",
-        provider: "Inalambria REST API",
-        requiredEnvironmentVariables: ["INALAMBRIA_REST_USERNAME", "INALAMBRIA_REST_PASSWORD"],
-        configuredDetails: [
-            ["INALAMBRIA_REST_USERNAME", "Usuario configurado"],
-            ["INALAMBRIA_REST_PASSWORD", "Contraseña configurada"],
-        ],
+        provider: "Inalambria Express",
+        checkMode: "test-send",
+        checkEnvironmentVariables: ["INALAMBRIA_API_KEY"],
+        requiredEnvironmentVariables: ["INALAMBRIA_API_KEY"],
+        configuredDetails: [["INALAMBRIA_API_KEY", "Clave API configurada"]],
     },
 ];
 
@@ -71,7 +80,7 @@ function inspectEnvironmentVariables(names) {
     };
 }
 
-function mapChannelConfiguration(channel, deliveryEnabled) {
+function mapChannelConfiguration(channel, deliveryEnabled, checkAvailability) {
     const sendConfiguration = inspectEnvironmentVariables(channel.requiredEnvironmentVariables);
     const webhookConfiguration = channel.webhookEnvironmentVariables
         ? inspectEnvironmentVariables(channel.webhookEnvironmentVariables)
@@ -89,9 +98,17 @@ function mapChannelConfiguration(channel, deliveryEnabled) {
         operationLabel: !deliveryEnabled
             ? "Procesamiento global desactivado"
             : configured
-              ? "Conexión no verificada"
-              : "No disponible con la configuración actual",
+              ? "Sin comprobar"
+              : "Configuración incompleta",
         editable: false,
+        providerCheck: {
+            mode: channel.checkMode,
+            available: inspectEnvironmentVariables(channel.checkEnvironmentVariables).configured,
+            testRecipientsConfigured: checkAvailability.testRecipientsConfigured,
+            testSendingAllowed: checkAvailability.testSendingAllowed,
+            accessCheckAvailable:
+                channel.key === "sms" ? checkAvailability.smsAccessCheckAvailable : null,
+        },
         webhook: webhookConfiguration
             ? {
                   status: webhookConfiguration.configured ? "configured" : "incomplete",
@@ -113,13 +130,15 @@ function mapChannelConfiguration(channel, deliveryEnabled) {
 
 export function getAdminNotificationSettings() {
     const deliveryEnabled = process.env.NOTIFICATION_DELIVERY_ENABLED === "true";
+    const checkAvailability = getNotificationProviderCheckAvailability();
 
     return {
         deliveryEnabled,
         deliveryLabel: deliveryEnabled ? "Activada" : "Desactivada",
         channels: CHANNEL_CONFIGURATION.map((channel) =>
-            mapChannelConfiguration(channel, deliveryEnabled),
+            mapChannelConfiguration(channel, deliveryEnabled, checkAvailability),
         ),
+        providerChecks: checkAvailability,
         editable: false,
         configurationSource: "environment",
     };
@@ -157,7 +176,7 @@ export function getNotificationProviderPreflight() {
             "Meta: confirmar aprobación de las cuatro plantillas y sus variables e idioma.",
             "Meta: publicar el webhook HTTPS, suscribirse a messages y validar callbacks reales.",
             "Resend: verificar el dominio del remitente en la cuenta del proveedor.",
-            "Inalambria: confirmar credenciales REST, saldo y ruta SMS de Colombia; solicitar que habiliten el webhook de estados para la URL pública.",
+            "Inalambria Express: configurar INALAMBRIA_API_KEY, saldo y un destinatario de prueba autorizado.",
             "Enviar pruebas controladas a destinatarios autorizados antes de habilitar producción.",
             "Chatbot: se mantiene deshabilitado en producción hasta una decisión de despliegue y validación.",
         ],

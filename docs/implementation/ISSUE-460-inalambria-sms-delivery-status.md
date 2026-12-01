@@ -1,5 +1,7 @@
 # Issue #460 — Track Final SMS Delivery Status from Inalambria REST
 
+> Historical implementation note: the current SMS sender uses Inalambria Express. The REST callback route and credentials below are not used by the Express sender.
+
 ## Implementation
 
 - Replaced the SMS send adapter's Inalambria Express job API with the documented REST `POST /mtmessage` endpoint. Colombian numbers are sent in the provider's 57-prefixed format and the SMS body is limited to the provider's recommended 500 characters.

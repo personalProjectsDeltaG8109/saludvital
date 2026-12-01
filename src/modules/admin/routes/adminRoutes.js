@@ -66,6 +66,7 @@ import { updateAdminProfilePreferences } from "../services/adminProfilePreferenc
 import { getAdminNotificationDashboard } from "../services/adminNotificationDashboardService.js";
 import { getAdminNotificationDetails } from "../services/adminNotificationDetailService.js";
 import { getAdminNotificationSettings } from "../services/adminNotificationSettingsService.js";
+import { checkAdminNotificationProvider } from "../services/adminNotificationProviderCheckService.js";
 import {
     removeAdminProfilePhoto,
     updateAdminProfilePhoto,
@@ -932,6 +933,24 @@ adminRoutes.get("/admin/notifications/settings", ...requireAdministrator, (_req,
         settings: getAdminNotificationSettings(),
     });
 });
+
+adminRoutes.post(
+    "/api/admin/notifications/settings/check",
+    ...requireAdministrator,
+    async (req, res) => {
+        res.set("Cache-Control", "no-store");
+        try {
+            return res.json(await checkAdminNotificationProvider(req.body));
+        } catch (error) {
+            if (error.statusCode) {
+                return res.status(error.statusCode).json({ message: error.message });
+            }
+            return res.status(503).json({
+                message: "No fue posible comprobar el canal. Inténtalo de nuevo más tarde.",
+            });
+        }
+    },
+);
 
 // Render read-only WhatsApp monitoring data for administrators.
 adminRoutes.get("/admin/whatsapp", ...requireAdministrator, async (req, res, next) => {

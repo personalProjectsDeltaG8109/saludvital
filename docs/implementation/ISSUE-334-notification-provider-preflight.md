@@ -25,9 +25,9 @@ The WABA ID is optional metadata for this implementation and is not required to 
 - Configure a non-placeholder `WHATSAPP_VERIFICATION_SECRET` before testing chatbot identity-gated booking, viewing, rescheduling, or cancellation.
 - Enable automated delivery only in a controlled development environment after configuration and explicit test validation. Production activation remains a separate rollout decision.
 
-## Inalambria REST update from Issue #460
+## Current Inalambria Express integration
 
-The SMS adapter now uses the Inalambria REST credentials `INALAMBRIA_REST_USERNAME` and `INALAMBRIA_REST_PASSWORD`. The earlier Express API key is not used by this path. Ask Inalambria to enable the account status webhook at the deployed `/api/inalambria/sms/status` HTTPS endpoint. Until that external activation and a controlled callback test are complete, an accepted SMS has no confirmed final delivery state in SaludVital.
+The active SMS sender uses `INALAMBRIA_API_KEY` with Inalambria Express. It can look up a returned job reference, but this does not make job completion equivalent to handset delivery. The REST callback implementation described in Issue #460 is retained as historical code and is not used by the Express sender.
 
 ## Verification
 

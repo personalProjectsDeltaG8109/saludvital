@@ -144,6 +144,64 @@ async function sendMetaPayload({ accessToken, phoneNumberId, apiVersion, recipie
     return { id: result.messages?.[0]?.id || null, status: "accepted" };
 }
 
+// Read-only Graph API access check; it does not send a WhatsApp message.
+export async function verifyWhatsAppAccess() {
+    let configuration;
+    try {
+        configuration = getMetaConfiguration();
+    } catch {
+        const error = serviceError("La configuración de Meta está incompleta.");
+        error.statusCode = 503;
+        throw error;
+    }
+
+    const { accessToken, phoneNumberId, apiVersion } = configuration;
+    if (!/^\d+$/.test(phoneNumberId)) {
+        const error = serviceError("El identificador del número de Meta no es válido.");
+        error.statusCode = 503;
+        throw error;
+    }
+
+    const endpoint = new URL(
+        `${GRAPH_API_BASE_URL}/${apiVersion}/${encodeURIComponent(phoneNumberId)}`,
+    );
+    endpoint.searchParams.set("fields", "id");
+
+    let response;
+    try {
+        response = await fetch(endpoint, {
+            method: "GET",
+            headers: { Authorization: `Bearer ${accessToken}` },
+            signal: AbortSignal.timeout(10_000),
+        });
+    } catch {
+        const error = serviceError("No fue posible comunicarse con Meta.");
+        error.statusCode = 502;
+        throw error;
+    }
+
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) {
+        const message =
+            response.status === 401
+                ? "Meta rechazó las credenciales configuradas. Revisa el token en el servidor."
+                : response.status === 403
+                  ? "Meta no permitió consultar el número. Revisa los permisos de la aplicación."
+                  : `Meta no pudo verificar el acceso (HTTP ${response.status}).`;
+        const error = serviceError(message);
+        error.statusCode = 502;
+        throw error;
+    }
+
+    if (String(result.id || "") !== phoneNumberId) {
+        const error = serviceError("Meta respondió con un número distinto al configurado.");
+        error.statusCode = 502;
+        throw error;
+    }
+
+    return { status: "verified" };
+}
+
 export async function sendWhatsApp({ to, eventType, contentVariables }) {
     const recipient = normalizeRecipient(to);
     const { accessToken, phoneNumberId, apiVersion } = getMetaConfiguration();

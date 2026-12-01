@@ -20,8 +20,8 @@ const environmentKeys = [
     "RESEND_API_KEY",
     "RESEND_FROM_EMAIL",
     "RESEND_FROM_NAME",
-    "INALAMBRIA_REST_USERNAME",
-    "INALAMBRIA_REST_PASSWORD",
+    "INALAMBRIA_API_KEY",
+    "NOTIFICATION_TEST_RECIPIENTS",
     "WHATSAPP_VERIFICATION_SECRET",
     "WHATSAPP_CHATBOT_ENABLED",
     "NODE_ENV",
@@ -64,8 +64,8 @@ describe("administrator notification settings", () => {
         process.env.META_WHATSAPP_TEMPLATE_LANGUAGE = "es_CO";
         process.env.RESEND_API_KEY = "resend-private-key";
         process.env.RESEND_FROM_EMAIL = "notifications@saludvital.test";
-        process.env.INALAMBRIA_REST_USERNAME = "sms-private-user";
-        process.env.INALAMBRIA_REST_PASSWORD = "sms-private-password";
+        process.env.INALAMBRIA_API_KEY = "sms-private-api-key";
+        process.env.NOTIFICATION_TEST_RECIPIENTS = "test@example.test";
 
         const settings = getAdminNotificationSettings();
         const serializedSettings = JSON.stringify(settings);
@@ -74,6 +74,23 @@ describe("administrator notification settings", () => {
         expect(settings.channels.map(({ key }) => key)).toEqual(["whatsapp", "email", "sms"]);
         expect(settings.channels[0].configurationStatus).toBe("configured");
         expect(settings.channels[0].webhook.status).toBe("configured");
+        expect(settings.channels[0].providerCheck).toMatchObject({
+            mode: "read-only",
+            available: true,
+        });
+        expect(settings.channels[1].providerCheck).toMatchObject({
+            mode: "test-send",
+            available: true,
+            testRecipientsConfigured: true,
+        });
+        expect(settings.channels[2]).toMatchObject({
+            provider: "Inalambria Express",
+            providerCheck: {
+                available: true,
+                accessCheckAvailable: true,
+                testRecipientsConfigured: true,
+            },
+        });
         expect(
             settings.channels.every(({ operationStatus }) => operationStatus === "unverified"),
         ).toBe(true);
@@ -83,8 +100,8 @@ describe("administrator notification settings", () => {
         expect(serializedSettings).not.toContain("private-app-secret");
         expect(serializedSettings).not.toContain("private-webhook-token");
         expect(serializedSettings).not.toContain("resend-private-key");
-        expect(serializedSettings).not.toContain("sms-private-user");
-        expect(serializedSettings).not.toContain("sms-private-password");
+        expect(serializedSettings).not.toContain("sms-private-api-key");
+        expect(serializedSettings).not.toContain("INALAMBRIA_API_KEY");
         expect(serializedSettings).not.toContain("META_WHATSAPP_ACCESS_TOKEN");
     });
 
@@ -104,6 +121,18 @@ describe("administrator notification settings", () => {
             ["incomplete", "unavailable"],
             ["incomplete", "unavailable"],
         ]);
+    });
+
+    test("offers an Express access check when only the API key is configured", () => {
+        clearProviderConfiguration();
+        process.env.INALAMBRIA_API_KEY = "valid-express-key";
+
+        const sms = getAdminNotificationSettings().channels.find(({ key }) => key === "sms");
+
+        expect(sms.provider).toBe("Inalambria Express");
+        expect(sms.configurationStatus).toBe("configured");
+        expect(sms.providerCheck.accessCheckAvailable).toBe(true);
+        expect(sms.providerCheck.available).toBe(true);
     });
 
     test("requires the confirmation template for WhatsApp send readiness", () => {

@@ -3,7 +3,7 @@
 ## Implementation
 
 - Added an administrator-protected settings page linked from the notification dashboard.
-- Reused the existing notification delivery switch and Meta WhatsApp Cloud API, Resend, and Inalambria REST API environment configuration. The page reports configured and missing requirements without returning environment variable names or values.
+- Reused the existing notification delivery switch and Meta WhatsApp Cloud API, Resend, and Inalambria Express environment configuration. The page reports configured and missing requirements without returning environment variable names or values.
 - Distinguished delivery being disabled, provider configuration being incomplete, and provider connectivity being unverified. Credential presence is never labeled as a successful connection.
 - Kept this page read-only because provider credentials are deployment environment settings and the application has no supported operational-settings persistence or reliable shared provider health checks.
 - Kept patient-specific channel preferences separate. The page does not read or update those preferences, change notification rules, or modify historical notification records.
@@ -12,7 +12,7 @@
 
 ## Provider Update
 
-Issue #460 moved the SMS delivery adapter to Inalambria REST because this API supports per-message status callbacks. Until Inalambria enables the account webhook, the settings page reports server credential presence only and does not claim that SMS is connected or delivered.
+The current SMS sender uses Inalambria Express and `INALAMBRIA_API_KEY`. The access check confirms account API access only; it does not claim that SMS is connected to a phone or delivered to a recipient.
 
 ## Acceptance Criteria Notes
 
