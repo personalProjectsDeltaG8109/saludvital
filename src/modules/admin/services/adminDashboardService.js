@@ -210,7 +210,7 @@ export async function getAdminDashboardData(query = {}, adminUserId = null) {
             raw: true,
         }),
         Notification.findAll({
-            attributes: ["event_type", "status", "scheduled_at", "sent_at"],
+            attributes: ["id", "event_type", "status", "scheduled_at", "sent_at"],
             where: { status: { [Op.in]: ["Failed", "Sent"] } },
             order: [["scheduled_at", "DESC"]],
             limit: 4,
@@ -277,6 +277,7 @@ export async function getAdminDashboardData(query = {}, adminUserId = null) {
         }),
         systemNotifications: showNotificationFeed
             ? notificationRows.map((row) => ({
+                  id: row.id,
                   eventType: row.event_type,
                   status: row.status,
                   occurredAt: row.sent_at || row.scheduled_at,

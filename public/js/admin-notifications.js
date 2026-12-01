@@ -45,6 +45,12 @@ if (notificationsPage) {
     let totalPages = 1;
     let requestSequence = 0;
     let searchTimer;
+    const requestedNotificationId = new URL(window.location.href).searchParams.get(
+        "notificationId",
+    );
+    let pendingNotificationId = /^\d{1,12}$/.test(requestedNotificationId || "")
+        ? Number(requestedNotificationId)
+        : null;
 
     function appendTextCell(row, text, className = "") {
         const cell = document.createElement("td");
@@ -388,6 +394,11 @@ if (notificationsPage) {
             resultsPanel.hidden = false;
             if (showResults) resultsPanel.scrollIntoView({ behavior: "smooth", block: "start" });
             updateUrl();
+            if (pendingNotificationId) {
+                const notificationId = pendingNotificationId;
+                pendingNotificationId = null;
+                await openNotificationDetails(notificationId);
+            }
         } catch (error) {
             if (sequence !== requestSequence) return;
             loading.hidden = true;
