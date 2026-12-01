@@ -105,12 +105,6 @@ html(lang="es")
                                 aria-pressed="false",
                                 data-notification-channel="SMS"
                             ) ▤ SMS
-                            button(
-                                type="button",
-                                aria-disabled="true",
-                                disabled,
-                                title="El modelo actual no persiste un canal interno de notificaciones."
-                            ) ⚙ Sistema
                         form.admin-notifications-filters(role="search", data-notifications-filters)
                             label.admin-notifications-search
                                 span.admin-notifications-sr-only Buscar notificaciones
@@ -174,9 +168,6 @@ html(lang="es")
                             | “Entregadas” requiere confirmación de Meta. Resend e Inalambria informan aceptación, pero no una confirmación final de entrega.
                         p.admin-notifications-delivery-note
                             | Las vistas previas se limitan a datos no clínicos. El texto de las plantillas de WhatsApp no se conserva en SaludVital.
-                        .admin-notifications-unavailable(role="status")
-                            strong Canal interno no disponible
-                            span La estructura actual no almacena notificaciones internas como un canal independiente.
                         .admin-notifications-empty(role="status", data-notifications-empty, hidden)
                             strong No hay notificaciones para estos filtros
                             span Prueba con otro canal, estado o período.

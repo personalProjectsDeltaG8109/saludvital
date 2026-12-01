@@ -167,7 +167,7 @@ html(lang="es")
                             div
                                 h2#admin-activity-title Actividad reciente
                                 p Cambios registrados en la plataforma
-                            span.admin-text-link Últimos 5
+                            a.admin-text-link(href="/admin/audit") Últimos 5
                         if dashboard.recentActivity.length
                             ul.admin-feed-list
                                 each activity in dashboard.recentActivity
@@ -222,9 +222,9 @@ html(lang="es")
                     section.admin-card.admin-feed-card(aria-labelledby="admin-notifications-title")
                         header.admin-card-heading
                             div
-                                h2#admin-notifications-title Notificaciones del sistema
-                                p Estado de entregas recientes
-                            span.admin-text-link Últimos 4
+                                h2#admin-notifications-title Envíos de notificaciones
+                                p Estado de los mensajes enviados a pacientes
+                            a.admin-text-link(href="/admin/notifications") Últimos 4
                         if dashboard.systemNotifications.length
                             ul.admin-feed-list.admin-notification-list
                                 each notification in dashboard.systemNotifications
@@ -233,8 +233,11 @@ html(lang="es")
                                             class=notification.status === "Failed" ? "notification-icon-error" : "notification-icon-success",
                                             aria-hidden="true"
                                         )= notification.status === "Failed" ? "!" : "✓"
-                                        span.admin-feed-copy
-                                            strong= notification.status === "Failed" ? "Notificación no entregada" : "Notificación enviada"
+                                        a.admin-feed-copy(
+                                            href="/admin/notifications?notificationId=" + notification.id,
+                                            aria-label="Ver detalle de la notificación: " + notification.eventType
+                                        )
+                                            strong= notification.status === "Failed" ? "Falló el envío" : "Aceptada por el proveedor"
                                             small= ({ AppointmentReminder: "Recordatorio de cita", AppointmentConfirmed: "Confirmación de cita", AppointmentCancelled: "Cancelación de cita" })[notification.eventType] || "Evento del sistema"
                                         time(datetime=notification.occurredAt)= new Intl.DateTimeFormat("es-CO", { hour: "2-digit", minute: "2-digit", hour12: true, timeZone: "America/Bogota" }).format(new Date(notification.occurredAt))
                         else
