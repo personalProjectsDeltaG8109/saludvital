@@ -19,6 +19,13 @@ if (notificationsPage) {
             element,
         ]),
     );
+    const metricDescriptionElements = Object.fromEntries(
+        [...document.querySelectorAll("[data-notification-metric-description]")].map((element) => [
+            element.dataset.notificationMetricDescription,
+            element,
+        ]),
+    );
+    const deliveryNote = document.querySelector("[data-notifications-delivery-note]");
     const tableBody = document.querySelector("[data-notifications-table-body]");
     const mobileList = document.querySelector("[data-notifications-mobile-list]");
     const emptyState = document.querySelector("[data-notifications-empty]");
@@ -51,6 +58,50 @@ if (notificationsPage) {
     let pendingNotificationId = /^\d{1,12}$/.test(requestedNotificationId || "")
         ? Number(requestedNotificationId)
         : null;
+
+    const channelDescriptions = {
+        all: {
+            totalSent: "Aceptadas por los proveedores; puede faltar confirmación final.",
+            delivered: "Confirmadas por Meta (WhatsApp) o Inalambria (SMS).",
+            failed: "Errores de envío o fallos de entrega reportados por cada proveedor.",
+            pending: "En cola, en proceso o aceptadas sin confirmación final.",
+            delivery:
+                "Meta e Inalambria pueden confirmar la entrega de WhatsApp y SMS. Resend confirma la aceptación del correo, no su llegada a la bandeja.",
+        },
+        Email: {
+            totalSent: "Correos que Resend aceptó para envío.",
+            delivered: "Esta integración no registra confirmación de llegada a la bandeja.",
+            failed: "Errores registrados al intentar enviar el correo.",
+            pending: "En cola o con el resultado del envío todavía pendiente.",
+            delivery:
+                "Resend informa si aceptó el correo. Esta integración no registra una confirmación de entrega en la bandeja.",
+        },
+        WhatsApp: {
+            totalSent: "Solicitudes de envío aceptadas por Meta; aún pueden esperar confirmación.",
+            delivered: "Meta confirmó que el mensaje se entregó o se leyó.",
+            failed: "Fallos de envío o entrega informados por SaludVital o Meta.",
+            pending: "En cola o a la espera de una actualización final de Meta.",
+            delivery:
+                "Meta confirma la entrega o lectura de WhatsApp. Que Meta acepte el envío no significa que ya fue entregado.",
+        },
+        SMS: {
+            totalSent:
+                "Solicitudes de SMS aceptadas por Inalambria; aún pueden esperar confirmación.",
+            delivered: "Inalambria confirmó que el SMS se entregó.",
+            failed: "Fallos de envío o entrega informados por SaludVital o Inalambria.",
+            pending: "En cola o a la espera del resultado final de Inalambria.",
+            delivery:
+                "Inalambria puede informar la entrega del SMS. La aceptación inicial del envío no confirma que llegó al teléfono.",
+        },
+    };
+
+    function updateChannelExplanations(channel) {
+        const descriptions = channelDescriptions[channel] || channelDescriptions.all;
+        for (const [name, element] of Object.entries(metricDescriptionElements)) {
+            element.textContent = descriptions[name] || "";
+        }
+        deliveryNote.textContent = descriptions.delivery;
+    }
 
     function appendTextCell(row, text, className = "") {
         const cell = document.createElement("td");
@@ -215,7 +266,17 @@ if (notificationsPage) {
     function createTableRow(notification) {
         const row = document.createElement("tr");
         appendTextCell(row, formatDate(notification.occurredAt));
-        appendTextCell(row, notification.channel);
+
+        const channelCell = document.createElement("td");
+        channelCell.className = "admin-notifications-channel-cell";
+        const channelContent = document.createElement("span");
+        channelContent.className = "admin-notifications-channel-content";
+        channelContent.append(createChannelIcon(notification.channel));
+        const channelLabel = document.createElement("span");
+        channelLabel.textContent = notification.channel;
+        channelContent.append(channelLabel);
+        channelCell.append(channelContent);
+        row.append(channelCell);
 
         const recipientCell = document.createElement("td");
         recipientCell.className = "admin-notifications-recipient";
@@ -243,18 +304,40 @@ if (notificationsPage) {
         return row;
     }
 
-    function channelSymbol(channel) {
-        return { WhatsApp: "◉", "Correo electrónico": "✉", SMS: "▤" }[channel] || "•";
+    function createChannelIcon(channel) {
+        const iconContainer = document.createElement("span");
+        iconContainer.className = "admin-notifications-channel-icon";
+        iconContainer.setAttribute("aria-hidden", "true");
+
+        if (channel === "WhatsApp") {
+            const image = document.createElement("img");
+            image.src = "/brand/whatsapp-svgrepo-com.svg";
+            image.alt = "";
+            iconContainer.append(image);
+            return iconContainer;
+        }
+
+        const iconNames = {
+            Email: "mail",
+            "Correo electrónico": "mail",
+            SMS: "phone",
+        };
+        const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        const iconUse = document.createElementNS("http://www.w3.org/2000/svg", "use");
+        const iconName = iconNames[channel] || "bell";
+        icon.setAttribute("viewBox", "0 0 24 24");
+        icon.setAttribute("focusable", "false");
+        iconUse.setAttribute("href", `#admin-whatsapp-icon-${iconName}`);
+        icon.append(iconUse);
+        iconContainer.append(icon);
+        return iconContainer;
     }
 
     function createMobileCard(notification) {
         const item = document.createElement("li");
         item.className = "admin-notifications-mobile-item";
 
-        const channelIcon = document.createElement("span");
-        channelIcon.className = "admin-notifications-channel-icon";
-        channelIcon.setAttribute("aria-hidden", "true");
-        channelIcon.textContent = channelSymbol(notification.channel);
+        const channelIcon = createChannelIcon(notification.channel);
 
         const content = document.createElement("div");
         content.className = "admin-notifications-mobile-content";
@@ -412,6 +495,7 @@ if (notificationsPage) {
     for (const button of channelButtons) {
         button.addEventListener("click", () => {
             selectedChannel = button.dataset.notificationChannel;
+            updateChannelExplanations(selectedChannel);
             for (const tab of channelButtons) {
                 const isSelected = tab === button;
                 tab.classList.toggle("is-active", isSelected);
@@ -468,6 +552,7 @@ if (notificationsPage) {
             button.setAttribute("aria-pressed", String(isSelected));
         }
     }
+    updateChannelExplanations(selectedChannel);
     if (initialSearch) searchInput.value = initialSearch.slice(0, 100);
     if (initialStartDate) startDateInput.value = initialStartDate;
     if (initialEndDate) endDateInput.value = initialEndDate;
