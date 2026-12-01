@@ -1,17 +1,17 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 
-const { sendSms } = await import("../../../src/modules/patient/services/smsService.js");
+const { getInalambriaSmsJobStatus, sendSms, verifyInalambriaExpressAccess } =
+    await import("../../../src/modules/patient/services/smsService.js");
 
-describe("Inalambria REST SMS service", () => {
-    const environmentKeys = ["INALAMBRIA_REST_USERNAME", "INALAMBRIA_REST_PASSWORD"];
+describe("Inalambria Express SMS service", () => {
+    const environmentKeys = ["INALAMBRIA_API_KEY"];
     const originalEnvironment = Object.fromEntries(
         environmentKeys.map((key) => [key, process.env[key]]),
     );
     const originalFetch = globalThis.fetch;
 
     beforeEach(() => {
-        process.env.INALAMBRIA_REST_USERNAME = "test-user";
-        process.env.INALAMBRIA_REST_PASSWORD = "test-password";
+        process.env.INALAMBRIA_API_KEY = "test-inalambria-api-key";
         globalThis.fetch = jest.fn();
     });
 
@@ -23,13 +23,10 @@ describe("Inalambria REST SMS service", () => {
         globalThis.fetch = originalFetch;
     });
 
-    test("sends a Colombian SMS and includes its internal callback reference", async () => {
+    test("sends a Colombian SMS using the Express Bearer API and stores its job reference", async () => {
         globalThis.fetch.mockResolvedValue({
             ok: true,
-            json: async () => ({
-                TransactionNumber: "1234567890123456789012345678",
-                Status: 0,
-            }),
+            json: async () => ({ jobId: "job-123" }),
         });
 
         await expect(
@@ -38,24 +35,20 @@ describe("Inalambria REST SMS service", () => {
                 body: "Su cita está confirmada.",
                 notificationId: 418,
             }),
-        ).resolves.toEqual({
-            id: "1234567890123456789012345678",
-            status: "accepted",
-        });
+        ).resolves.toEqual({ id: "job-123", status: "accepted" });
 
         expect(globalThis.fetch).toHaveBeenCalledWith(
-            "https://rest.inalambria.com/mtmessage",
+            "https://api.inalambria.express/v1/messages/send",
             expect.objectContaining({
                 method: "POST",
                 headers: {
-                    Authorization: `Basic ${Buffer.from("test-user:test-password").toString("base64")}`,
+                    Authorization: "Bearer test-inalambria-api-key",
                     "Content-Type": "application/json",
                 },
                 body: JSON.stringify({
-                    Type: 1,
-                    MessageText: "Su cita está confirmada.",
-                    Devices: "573001234567",
-                    CustomMessageId: "418",
+                    content: "Su cita está confirmada.",
+                    recipients: ["+573001234567"],
+                    async: true,
                 }),
             }),
         );
@@ -77,8 +70,8 @@ describe("Inalambria REST SMS service", () => {
         expect(globalThis.fetch).not.toHaveBeenCalled();
     });
 
-    test("reports missing credentials without making a provider request", async () => {
-        delete process.env.INALAMBRIA_REST_PASSWORD;
+    test("reports a missing API key without making a provider request", async () => {
+        delete process.env.INALAMBRIA_API_KEY;
 
         await expect(sendSms({ to: "+573001234567", body: "Mensaje" })).rejects.toThrow(
             "La integración de SMS no está configurada.",
@@ -91,33 +84,26 @@ describe("Inalambria REST SMS service", () => {
         globalThis.fetch.mockResolvedValue({
             ok: false,
             status: 401,
-            json: async () => ({ MessageText: "private provider data" }),
+            json: async () => ({ detail: "private provider data" }),
         });
 
         const error = await sendSms({ to: "+573001234567", body: "Mensaje" }).catch(
             (rejection) => rejection,
         );
 
-        expect(error.message).toBe("Inalambria rechazó el SMS (HTTP 401).");
+        expect(error.message).toBe("Inalambria Express rechazó el SMS (HTTP 401).");
+        expect(error.message).not.toContain("private provider data");
         expect(error).toMatchObject({
             retryable: false,
             deliveryOutcome: "rejected",
         });
     });
 
-    test("treats a provider validation rejection as a definite failure", async () => {
-        globalThis.fetch.mockResolvedValue({
-            ok: true,
-            json: async () => ({ Status: 1, MessageText: "private provider data" }),
-        });
+    test("retries temporary Inalambria Express rate limits", async () => {
+        globalThis.fetch.mockResolvedValue({ ok: false, status: 429, json: async () => ({}) });
 
-        const error = await sendSms({ to: "+573001234567", body: "Mensaje" }).catch(
-            (rejection) => rejection,
-        );
-
-        expect(error.message).toBe("Inalambria rechazó el SMS.");
-        expect(error).toMatchObject({
-            retryable: false,
+        await expect(sendSms({ to: "+573001234567", body: "Mensaje" })).rejects.toMatchObject({
+            retryable: true,
             deliveryOutcome: "rejected",
         });
     });
@@ -129,21 +115,82 @@ describe("Inalambria REST SMS service", () => {
             (rejection) => rejection,
         );
 
-        expect(error.message).toBe("Inalambria no confirmó el resultado del SMS.");
-        expect(error).toMatchObject({
-            retryable: false,
-            deliveryOutcome: "unknown",
+        expect(error.message).toBe("Inalambria Express no confirmó el resultado de la solicitud.");
+        expect(error.message).not.toContain("private network diagnostic");
+        expect(error).toMatchObject({ retryable: false, deliveryOutcome: "unknown" });
+    });
+
+    test("does not treat a completed provider job or sent message as handset delivery", async () => {
+        globalThis.fetch.mockResolvedValue({
+            ok: true,
+            json: async () => ({
+                id: "job-123",
+                status: "COMPLETED",
+                result: { consumptions: [{ status: "sent" }] },
+            }),
+        });
+
+        await expect(getInalambriaSmsJobStatus("job-123")).resolves.toEqual({
+            jobId: "job-123",
+            jobStatus: "completed",
+            messageStatus: "sent",
+            deliveryStatus: null,
+        });
+        expect(globalThis.fetch.mock.calls[0][0]).toBe(
+            "https://api.inalambria.express/v1/messages/job/job-123",
+        );
+    });
+
+    test.each(["delivered", "failed"])(
+        "uses an explicit provider message status of %s",
+        async (status) => {
+            globalThis.fetch.mockResolvedValue({
+                ok: true,
+                json: async () => ({
+                    status: "COMPLETED",
+                    result: { consumptions: [{ status }] },
+                }),
+            });
+
+            await expect(getInalambriaSmsJobStatus("job-123")).resolves.toMatchObject({
+                deliveryStatus: status,
+                messageStatus: status,
+            });
+        },
+    );
+
+    test("does not treat a failed processing job as a confirmed handset delivery failure", async () => {
+        globalThis.fetch.mockResolvedValue({
+            ok: true,
+            json: async () => ({ id: "job-123", status: "FAILED" }),
+        });
+
+        await expect(getInalambriaSmsJobStatus("job-123")).resolves.toMatchObject({
+            jobStatus: "failed",
+            deliveryStatus: null,
         });
     });
 
-    test("requires the provider transaction reference to reconcile delivery", async () => {
-        globalThis.fetch.mockResolvedValue({
-            ok: true,
-            json: async () => ({ Status: 0 }),
-        });
+    test("rejects unsafe job references before contacting the provider", async () => {
+        await expect(getInalambriaSmsJobStatus("job/123?token=secret")).rejects.toThrow(
+            "La referencia del SMS no es válida.",
+        );
+        expect(globalThis.fetch).not.toHaveBeenCalled();
+    });
 
-        await expect(sendSms({ to: "+573001234567", body: "Mensaje" })).rejects.toMatchObject({
-            deliveryOutcome: "unknown",
-        });
+    test("verifies Express account access with a read-only balance request", async () => {
+        globalThis.fetch.mockResolvedValue({ ok: true, json: async () => ({ balance: 123 }) });
+
+        await expect(verifyInalambriaExpressAccess()).resolves.toEqual({ status: "verified" });
+        expect(globalThis.fetch).toHaveBeenCalledWith(
+            "https://api.inalambria.express/v1/messages/balance",
+            expect.objectContaining({
+                method: "GET",
+                headers: {
+                    Authorization: "Bearer test-inalambria-api-key",
+                    "Content-Type": "application/json",
+                },
+            }),
+        );
     });
 });

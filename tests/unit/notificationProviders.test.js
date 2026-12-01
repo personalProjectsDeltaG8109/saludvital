@@ -4,15 +4,18 @@ import {
     sendResendEmail,
     sendWhatsAppIdentityCode,
 } from "../../src/modules/patient/services/resendEmailService.js";
+import { verifyWhatsAppAccess } from "../../src/modules/patient/services/whatsappService.js";
 
 const environmentKeys = [
-    "INALAMBRIA_REST_USERNAME",
-    "INALAMBRIA_REST_PASSWORD",
+    "INALAMBRIA_API_KEY",
     "RESEND_API_KEY",
     "RESEND_FROM_EMAIL",
     "RESEND_FROM_NAME",
     "RESEND_CONFIRMATION_SUBJECT",
     "RESEND_CONFIRMATION_HTML",
+    "META_WHATSAPP_ACCESS_TOKEN",
+    "META_WHATSAPP_PHONE_NUMBER_ID",
+    "META_WHATSAPP_API_VERSION",
 ];
 const originalEnvironment = Object.fromEntries(
     environmentKeys.map((key) => [key, process.env[key]]),
@@ -28,29 +31,61 @@ afterEach(() => {
 });
 
 describe("independent notification providers", () => {
-    test("sends Colombian SMS through Inalambria REST", async () => {
-        process.env.INALAMBRIA_REST_USERNAME = "test-sms-user";
-        process.env.INALAMBRIA_REST_PASSWORD = "test-sms-password";
+    test("checks Meta phone-number access with a read-only request", async () => {
+        process.env.META_WHATSAPP_ACCESS_TOKEN = "private-meta-token";
+        process.env.META_WHATSAPP_PHONE_NUMBER_ID = "123456789";
+        process.env.META_WHATSAPP_API_VERSION = "v25.0";
         global.fetch = jest.fn().mockResolvedValue({
             ok: true,
             json: async () => ({
-                TransactionNumber: "1234567890123456789012345678",
-                Status: 0,
+                id: "123456789",
             }),
         });
+
+        await expect(verifyWhatsAppAccess()).resolves.toEqual({ status: "verified" });
+
+        const [url, options] = global.fetch.mock.calls[0];
+        expect(String(url)).toBe("https://graph.facebook.com/v25.0/123456789?fields=id");
+        expect(options.method).toBe("GET");
+        expect(options.headers.Authorization).toBe("Bearer private-meta-token");
+    });
+
+    test("does not expose Meta error payloads from an access check", async () => {
+        process.env.META_WHATSAPP_ACCESS_TOKEN = "private-meta-token";
+        process.env.META_WHATSAPP_PHONE_NUMBER_ID = "123456789";
+        process.env.META_WHATSAPP_API_VERSION = "v25.0";
+        global.fetch = jest.fn().mockResolvedValue({
+            ok: false,
+            status: 403,
+            json: async () => ({ error: { message: "private provider details" } }),
+        });
+
+        await expect(verifyWhatsAppAccess()).rejects.toMatchObject({
+            statusCode: 502,
+            message: expect.not.stringContaining("private provider details"),
+        });
+    });
+
+    test("sends Colombian SMS through Inalambria Express", async () => {
+        process.env.INALAMBRIA_API_KEY = "test-inalambria-api-key";
+        global.fetch = jest.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({ jobId: "job-123" }),
+        });
         await expect(sendSms({ to: "+573137498332", body: "Hola" })).resolves.toMatchObject({
-            id: "1234567890123456789012345678",
+            id: "job-123",
             status: "accepted",
         });
-        expect(global.fetch.mock.calls[0][0]).toBe("https://rest.inalambria.com/mtmessage");
+        expect(global.fetch.mock.calls[0][0]).toBe(
+            "https://api.inalambria.express/v1/messages/send",
+        );
         expect(global.fetch.mock.calls[0][1].headers.Authorization).toBe(
-            `Basic ${Buffer.from("test-sms-user:test-sms-password").toString("base64")}`,
+            "Bearer test-inalambria-api-key",
         );
     });
 
-    test("does not retry permanent Inalambria REST authorization failures", async () => {
-        process.env.INALAMBRIA_REST_USERNAME = "test-sms-user";
-        process.env.INALAMBRIA_REST_PASSWORD = "test-sms-password";
+    test("does not retry permanent Inalambria Express authorization failures", async () => {
+        process.env.INALAMBRIA_API_KEY = "test-inalambria-api-key";
         global.fetch = jest.fn().mockResolvedValue({
             ok: false,
             status: 403,
@@ -63,9 +98,8 @@ describe("independent notification providers", () => {
         });
     });
 
-    test("retries temporary Inalambria REST rate limits", async () => {
-        process.env.INALAMBRIA_REST_USERNAME = "test-sms-user";
-        process.env.INALAMBRIA_REST_PASSWORD = "test-sms-password";
+    test("retries temporary Inalambria Express rate limits", async () => {
+        process.env.INALAMBRIA_API_KEY = "test-inalambria-api-key";
         global.fetch = jest.fn().mockResolvedValue({
             ok: false,
             status: 429,
@@ -79,8 +113,7 @@ describe("independent notification providers", () => {
     });
 
     test("classifies an Inalambria transport timeout as an uncertain SMS outcome", async () => {
-        process.env.INALAMBRIA_REST_USERNAME = "test-sms-user";
-        process.env.INALAMBRIA_REST_PASSWORD = "test-sms-password";
+        process.env.INALAMBRIA_API_KEY = "test-inalambria-api-key";
         global.fetch = jest.fn().mockRejectedValue(new Error("socket closed"));
 
         await expect(sendSms({ to: "+573137498332", body: "Hola" })).rejects.toMatchObject({

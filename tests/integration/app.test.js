@@ -195,6 +195,7 @@ describe("SaludVital application", () => {
         ["GET", "/api/admin/users"],
         ["GET", "/api/admin/users/7"],
         ["PATCH", "/api/admin/users/7"],
+        ["POST", "/api/admin/notifications/settings/check"],
     ])("%s %s requires an authenticated administrator", async (method, url) => {
         const response = await request(app)
             [method.toLowerCase()](url)

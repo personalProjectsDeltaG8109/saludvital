@@ -63,8 +63,7 @@ function createServerEnvironment() {
         META_WHATSAPP_BUSINESS_ACCOUNT_ID: "",
         RESEND_API_KEY: "",
         RESEND_FROM_EMAIL: "",
-        INALAMBRIA_REST_USERNAME: "",
-        INALAMBRIA_REST_PASSWORD: "",
+        INALAMBRIA_API_KEY: "",
         WHATSAPP_VERIFICATION_SECRET: "",
     };
 }

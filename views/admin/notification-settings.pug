@@ -15,13 +15,14 @@ html(lang="es")
         .admin-main-shell
             +adminTopbar
             script(src="/js/admin-dashboard.js", defer)
+            script(src="/js/admin-notification-settings.js", defer)
             main.admin-dashboard.admin-notifications.admin-notification-settings-page
                 header.admin-notifications-heading
                     .admin-notifications-title
                         span.admin-notifications-heading-icon(aria-hidden="true") ⚙
                         div
                             h1 Configuración de notificaciones
-                            p Consulta la configuración operativa de los canales de comunicación.
+                            p Consulta la configuración y comprueba el acceso de los canales.
                     a.admin-notifications-settings(href="/admin/notifications")
                         span(aria-hidden="true") ←
                         | Volver a notificaciones
@@ -32,19 +33,22 @@ html(lang="es")
                     div
                         p.admin-notifications-eyebrow Estado general
                         h2 Control global de entregas: #{ settings.deliveryLabel.toLowerCase() }
-                        p Este control habilita o pausa el procesamiento de notificaciones; no confirma que un servicio esté conectado.
+                        p Este control habilita o pausa el procesamiento habitual. Las pruebas manuales se ejecutan solo cuando un administrador las solicita.
                     span.admin-notification-settings-state(
                         class=settings.deliveryEnabled ? "is-enabled" : "is-disabled"
                     )= settings.deliveryLabel
 
                 aside.admin-notification-settings-note(role="note")
-                    strong Vista de solo lectura
-                    p Los proveedores no ofrecen una comprobación de conexión común en esta aplicación. La presencia de credenciales no confirma que el servicio esté conectado. Para cambiar estos valores, actualiza el entorno de despliegue.
-                    p Esta pantalla no cambia las preferencias individuales de notificación de los pacientes.
+                    strong Configuración protegida
+                    p Las claves y los secretos permanecen en el servidor. La presencia de una credencial no significa que el proveedor la haya aceptado.
+                    p Los envíos de prueba solo se permiten fuera de producción y a destinos incluidos en NOTIFICATION_TEST_RECIPIENTS. Las preferencias de los pacientes no se modifican.
 
                 section.admin-notification-settings-grid(aria-label="Configuración por canal")
                     each channel in settings.channels
-                        article.admin-notification-settings-card
+                        article.admin-notification-settings-card(
+                            data-provider-check-card,
+                            data-channel=channel.key
+                        )
                             header
                                 span.admin-notification-settings-icon(aria-hidden="true")
                                     if channel.key === "whatsapp"
@@ -59,7 +63,10 @@ html(lang="es")
                                 span.admin-notification-settings-state(
                                     class=channel.configurationStatus === "configured" ? "is-configured" : "is-warning"
                                 )= channel.configurationLabel
-                            p.admin-notification-settings-operation= channel.operationLabel
+                            p.admin-notification-settings-operation(
+                                data-provider-operation-status,
+                                aria-live="polite"
+                            )= channel.operationLabel
                             ul
                                 each setting in channel.settings
                                     li
@@ -79,9 +86,58 @@ html(lang="es")
                                                     class=setting.configured ? "is-configured" : "is-missing"
                                                 )
                                                     | #{ setting.configured ? "Configurado" : "No configurado" }
-                            footer
-                                span Estado operativo
-                                strong= channel.operationLabel
+                            form.admin-notification-provider-check(
+                                data-provider-check-form,
+                                data-channel=channel.key,
+                                data-mode=channel.providerCheck.mode
+                            )
+                                h3 Comprobación del canal
+                                if channel.providerCheck.mode === "read-only"
+                                    p Consulta de solo lectura: no envía mensajes y no comprueba el webhook.
+                                    button.admin-notification-check-button(
+                                        type="submit",
+                                        disabled=!channel.providerCheck.available
+                                    ) Verificar acceso con Meta
+                                    if !channel.providerCheck.available
+                                        p.admin-notification-check-hint Completa el token, el identificador del número y la versión de API en el servidor.
+                                else
+                                    if channel.key === "sms"
+                                        button.admin-notification-check-button(
+                                            type="submit",
+                                            data-check-action="verify",
+                                            formnovalidate,
+                                            disabled=!channel.providerCheck.accessCheckAvailable
+                                        ) Verificar acceso con Inalambria Express
+                                        if !channel.providerCheck.accessCheckAvailable
+                                            p.admin-notification-check-hint Configura INALAMBRIA_API_KEY en el servidor para verificar la cuenta.
+                                    label(for=`provider-test-recipient-${channel.key}`)= channel.key === "email" ? "Correo autorizado para la prueba" : "Celular autorizado para la prueba"
+                                    input.admin-notification-check-input(
+                                        id=`provider-test-recipient-${channel.key}`,
+                                        type=channel.key === "email" ? "email" : "tel",
+                                        autocomplete="off",
+                                        maxlength=channel.key === "email" ? "320" : "13",
+                                        placeholder=channel.key === "email" ? "prueba@dominio.com" : "+573001234567",
+                                        required,
+                                        data-provider-recipient
+                                    )
+                                    if channel.key === "sms"
+                                        p.admin-notification-check-warning El envío consume saldo de SMS.
+                                    else
+                                        p.admin-notification-check-hint Resend puede aceptar el correo sin confirmar su entrega en la bandeja.
+                                    button.admin-notification-check-button(
+                                        type="submit",
+                                        disabled=!channel.providerCheck.available || !channel.providerCheck.testRecipientsConfigured || !channel.providerCheck.testSendingAllowed
+                                    )= channel.key === "email" ? "Enviar correo de prueba" : "Enviar SMS de prueba"
+                                    if !channel.providerCheck.testRecipientsConfigured
+                                        p.admin-notification-check-hint No hay destinos autorizados. Configura NOTIFICATION_TEST_RECIPIENTS en el servidor.
+                                    else if !channel.providerCheck.testSendingAllowed
+                                        p.admin-notification-check-hint Los envíos manuales están desactivados en producción.
+                                p.admin-notification-check-result(
+                                    role="status",
+                                    aria-live="polite",
+                                    data-provider-check-result,
+                                    hidden
+                                )
 
                 p.admin-notification-settings-footnote
-                    | Los estados muestran configuración local y disponibilidad de envíos según el control global. No representan una confirmación de conexión ni de entrega por parte del proveedor.
+                    | Los resultados de una comprobación se muestran en pantalla y no se guardan. Inalambria Express permite consultar el trabajo; solo un estado explícito de entrega se muestra como entregado.

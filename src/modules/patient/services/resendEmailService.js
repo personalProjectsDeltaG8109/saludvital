@@ -102,6 +102,48 @@ export async function sendResendEmail({ to, eventType, body, idempotencyKey }) {
     return { id: result.id || null, status: "accepted" };
 }
 
+// This explicit test send uses a fixed message and never includes patient data.
+export async function sendResendTestEmail({ to, idempotencyKey }) {
+    const recipient = typeof to === "string" ? to.trim() : "";
+    if (!recipient || !/^[A-Za-z0-9._-]{1,256}$/.test(idempotencyKey || "")) {
+        throw serviceError("La prueba de correo no tiene datos válidos.");
+    }
+
+    const { apiKey, from } = getConfiguration();
+    let response;
+    try {
+        response = await fetch(RESEND_SEND_URL, {
+            method: "POST",
+            headers: {
+                Authorization: `Bearer ${apiKey}`,
+                "Content-Type": "application/json",
+                "Idempotency-Key": idempotencyKey,
+            },
+            signal: AbortSignal.timeout(15_000),
+            body: JSON.stringify({
+                from,
+                to: [recipient],
+                subject: "Prueba del canal de correo de SaludVital",
+                text: "Este mensaje confirma que SaludVital pudo enviar una prueba mediante Resend. No contiene información de pacientes.",
+                html: "<p>Este mensaje confirma que SaludVital pudo enviar una prueba mediante Resend.</p><p>No contiene información de pacientes.</p>",
+            }),
+        });
+    } catch {
+        throw serviceError("No fue posible comunicarse con Resend.", false, "unknown");
+    }
+
+    await response.json().catch(() => ({}));
+    if (!response.ok) {
+        throw serviceError(
+            `Resend rechazó el correo de prueba (HTTP ${response.status}).`,
+            response.status === 429,
+            response.status === 408 || response.status >= 500 ? "unknown" : "rejected",
+        );
+    }
+
+    return { status: "accepted" };
+}
+
 export async function sendWhatsAppIdentityCode({ to, code }) {
     const recipient = typeof to === "string" ? to.trim() : "";
     if (!recipient || !/^\d{6}$/.test(String(code))) {

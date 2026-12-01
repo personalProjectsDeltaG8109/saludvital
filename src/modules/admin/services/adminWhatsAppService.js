@@ -405,11 +405,8 @@ function getSafeIntegrationConfiguration() {
                 senderNameConfigured: Boolean(process.env.RESEND_FROM_NAME?.trim()),
             },
             sms: {
-                name: "Inalambria REST API",
-                credentialsConfigured: Boolean(
-                    process.env.INALAMBRIA_REST_USERNAME?.trim() &&
-                    process.env.INALAMBRIA_REST_PASSWORD?.trim(),
-                ),
+                name: "Inalambria Express",
+                credentialsConfigured: Boolean(process.env.INALAMBRIA_API_KEY?.trim()),
             },
         },
         notificationDeliveryEnabled: process.env.NOTIFICATION_DELIVERY_ENABLED === "true",
