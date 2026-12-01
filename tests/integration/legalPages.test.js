@@ -33,6 +33,7 @@ describe("public legal pages", () => {
             expect(response.text.match(/<main\b/g) ?? []).toHaveLength(1);
             expect(response.text).toContain("legal-shell-header");
             expect(response.text).toContain("legal-reading-layout");
+            expect(response.text).toContain("/js/legal-section-navigation.js");
             expect(response.text).toContain(heading);
             expect(response.text).toContain(pageContent);
             expect(response.text).toContain(

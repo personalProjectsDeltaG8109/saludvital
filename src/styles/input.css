@@ -2837,6 +2837,12 @@
     font-variant-numeric: tabular-nums;
 }
 
+.legal-section:target .legal-section-number {
+    color: #07539b;
+    background: #e7f4ff;
+    box-shadow: inset 0 0 0 1px #b9dcf4;
+}
+
 .legal-section > p,
 .legal-prose-list p {
     max-width: 76ch;
@@ -3173,6 +3179,17 @@
         color: #526985;
         font-size: 0.76rem;
         text-decoration: none;
+    }
+
+    .legal-mobile-index a:hover,
+    .legal-mobile-index a:focus-visible,
+    .legal-mobile-index a.is-current {
+        color: #07539b;
+        background: #edf8ff;
+    }
+
+    .legal-mobile-index a.is-current {
+        font-weight: 700;
     }
 
     .legal-article {
