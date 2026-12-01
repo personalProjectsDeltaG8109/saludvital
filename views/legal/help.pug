@@ -10,7 +10,11 @@ block legalBody
                 each section, index in sections
                     if index === 0 || section.group !== sections[index - 1].group
                         p.legal-index-group= section.group
-                    a(href="#" + section.id, class=index === 0 ? "is-current" : "")
+                    a(
+                        href="#" + section.id,
+                        class=index === 0 ? "is-current" : "",
+                        aria-current=index === 0 ? "location" : undefined
+                    )
                         span= String(index + 1).padStart(2, "0")
                         | #{ section.title }
 
@@ -18,7 +22,11 @@ block legalBody
             summary Temas de ayuda · 6 preguntas
             nav(aria-label="Temas de ayuda")
                 each section, index in sections
-                    a(href="#" + section.id)
+                    a(
+                        href="#" + section.id,
+                        class=index === 0 ? "is-current" : "",
+                        aria-current=index === 0 ? "location" : undefined
+                    )
                         | #{ String(index + 1).padStart(2, "0") } · #{ section.title }
 
         article.legal-article(aria-label="Ayuda de SaludVital")

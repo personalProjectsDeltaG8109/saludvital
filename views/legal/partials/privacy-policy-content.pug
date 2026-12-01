@@ -8,7 +8,11 @@ block legalBody
                 each section, index in sections
                     if index === 0 || section.group !== sections[index - 1].group
                         p.legal-index-group= section.group
-                    a(href="#" + section.id, class=index === 0 ? "is-current" : "")
+                    a(
+                        href="#" + section.id,
+                        class=index === 0 ? "is-current" : "",
+                        aria-current=index === 0 ? "location" : undefined
+                    )
                         span= String(index + 1).padStart(2, "0")
                         | #{ section.title }
 
@@ -16,7 +20,11 @@ block legalBody
             summary Contenido de la política · 11 apartados
             nav(aria-label="Secciones de privacidad")
                 each section, index in sections
-                    a(href="#" + section.id)
+                    a(
+                        href="#" + section.id,
+                        class=index === 0 ? "is-current" : "",
+                        aria-current=index === 0 ? "location" : undefined
+                    )
                         | #{ String(index + 1).padStart(2, "0") } · #{ section.title }
 
         article.legal-article(aria-label="Política de privacidad")
