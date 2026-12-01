@@ -1521,3 +1521,128 @@
         transition: none;
     }
 }
+
+.admin-notification-settings-page .admin-notifications-heading-icon {
+    box-shadow: inset 0 0 0 1px rgb(8 116 209 / 8%);
+}
+
+.admin-notification-settings-heading-svg {
+    width: 32px;
+    height: 32px;
+    color: #0874d1;
+}
+
+.admin-notification-settings-backlink {
+    white-space: nowrap;
+}
+
+.admin-notification-settings-backlink-svg {
+    width: 18px;
+    height: 18px;
+    flex: 0 0 auto;
+}
+
+.admin-notification-settings-note {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr);
+    align-items: start;
+    gap: 13px;
+}
+
+.admin-notification-settings-note-icon {
+    display: grid;
+    width: 40px;
+    height: 40px;
+    place-items: center;
+    border: 1px solid #cfe5fa;
+    border-radius: 12px;
+    color: #0874d1;
+    background: #fff;
+}
+
+.admin-notification-settings-note-svg {
+    width: 20px;
+    height: 20px;
+}
+
+.admin-notification-settings-note > div > p:first-of-type {
+    margin-top: 7px;
+}
+
+.admin-notification-settings-banner {
+    border-inline-start: 4px solid #168de2;
+    background: linear-gradient(110deg, #fff 40%, #f0f8ff);
+}
+
+.admin-notification-settings-banner h2,
+.admin-notification-settings-card h2 {
+    font-weight: 720;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+}
+
+.admin-notification-settings-card {
+    position: relative;
+    overflow: hidden;
+    transition:
+        border-color 150ms ease,
+        box-shadow 150ms ease,
+        transform 150ms ease;
+}
+
+.admin-notification-settings-card::before {
+    position: absolute;
+    inset: 0 18px auto;
+    height: 3px;
+    border-radius: 0 0 999px 999px;
+    background: linear-gradient(90deg, #168de2, #57c5bd);
+    content: "";
+}
+
+.admin-notification-settings-card.is-whatsapp::before {
+    background: linear-gradient(90deg, #0ba56d, #68dba6);
+}
+
+.admin-notification-settings-card.is-sms::before {
+    background: linear-gradient(90deg, #0e8cc5, #55c7dc);
+}
+
+.admin-notification-settings-card:hover {
+    transform: translateY(-2px);
+    border-color: #c8def3;
+    box-shadow: 0 12px 28px rgb(18 59 115 / 9%);
+}
+
+.admin-notification-settings-icon img {
+    object-fit: contain;
+}
+
+.admin-notification-settings-icon .admin-notification-provider-svg {
+    width: 25px;
+    height: 25px;
+}
+
+.admin-notification-settings-icon.is-whatsapp {
+    color: #078b58;
+    background: #e3f8ed;
+}
+
+.admin-notification-settings-icon.is-email {
+    color: #0874d1;
+    background: #e3f1ff;
+}
+
+.admin-notification-settings-icon.is-sms {
+    color: #087fb6;
+    background: #e4f8fb;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .admin-notification-settings-card {
+        transition: none;
+    }
+
+    .admin-notification-settings-card:hover {
+        transform: none;
+    }
+}

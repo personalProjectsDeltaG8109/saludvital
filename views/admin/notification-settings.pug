@@ -1,3 +1,5 @@
+include partials/admin-whatsapp-icon-mixins.pug
+
 doctype html
 html(lang="es")
     head
@@ -10,6 +12,7 @@ html(lang="es")
         link(rel="stylesheet", href="/css/admin-dashboard.css")
         link(rel="stylesheet", href="/css/admin-notifications.css")
     body.admin-app.admin-notifications-page
+        include partials/admin-whatsapp-icon-sprite.pug
         include partials/admin-shell.pug
         +adminSidebar("notifications")
         .admin-main-shell
@@ -19,12 +22,18 @@ html(lang="es")
             main.admin-dashboard.admin-notifications.admin-notification-settings-page
                 header.admin-notifications-heading
                     .admin-notifications-title
-                        span.admin-notifications-heading-icon(aria-hidden="true") ⚙
+                        span.admin-notifications-heading-icon(aria-hidden="true")
+                            +adminWhatsappIcon(
+                                "settings",
+                                "admin-notification-settings-heading-svg",
+                            )
                         div
                             h1 Configuración de notificaciones
                             p Consulta la configuración y comprueba el acceso de los canales.
-                    a.admin-notifications-settings(href="/admin/notifications")
-                        span(aria-hidden="true") ←
+                    a.admin-notifications-settings.admin-notification-settings-backlink(
+                        href="/admin/notifications"
+                    )
+                        +adminWhatsappIcon("file-text", "admin-notification-settings-backlink-svg")
                         | Volver a notificaciones
 
                 section.admin-notification-settings-banner(
@@ -39,24 +48,37 @@ html(lang="es")
                     )= settings.deliveryLabel
 
                 aside.admin-notification-settings-note(role="note")
-                    strong Configuración protegida
-                    p Las claves y los secretos permanecen en el servidor. La presencia de una credencial no significa que el proveedor la haya aceptado.
-                    p Los envíos de prueba solo se permiten fuera de producción y a destinos incluidos en NOTIFICATION_TEST_RECIPIENTS. Las preferencias de los pacientes no se modifican.
+                    span.admin-notification-settings-note-icon(aria-hidden="true")
+                        +adminWhatsappIcon("eye", "admin-notification-settings-note-svg")
+                    div
+                        strong Configuración protegida
+                        p Las claves y los secretos permanecen en el servidor. La presencia de una credencial no significa que el proveedor la haya aceptado.
+                        p Los envíos de prueba solo se permiten fuera de producción y a destinos incluidos en NOTIFICATION_TEST_RECIPIENTS. Las preferencias de los pacientes no se modifican.
 
                 section.admin-notification-settings-grid(aria-label="Configuración por canal")
                     each channel in settings.channels
                         article.admin-notification-settings-card(
+                            class="is-" + channel.key,
                             data-provider-check-card,
                             data-channel=channel.key
                         )
                             header
-                                span.admin-notification-settings-icon(aria-hidden="true")
+                                span.admin-notification-settings-icon(
+                                    class="is-" + channel.key,
+                                    aria-hidden="true"
+                                )
                                     if channel.key === "whatsapp"
                                         img(src="/brand/whatsapp-svgrepo-com.svg", alt="")
                                     else if channel.key === "email"
-                                        | ✉
+                                        +adminWhatsappIcon(
+                                            "mail",
+                                            "admin-notification-provider-svg",
+                                        )
                                     else
-                                        | ▣
+                                        +adminWhatsappIcon(
+                                            "phone",
+                                            "admin-notification-provider-svg",
+                                        )
                                 div
                                     p.admin-notifications-eyebrow Canal de comunicación
                                     h2= channel.provider
