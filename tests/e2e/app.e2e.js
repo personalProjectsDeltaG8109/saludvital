@@ -904,6 +904,80 @@ try {
 
     await legalLandmarkPage.close();
 
+    // Keep both legal indexes synchronized with the section selected by the reader.
+    const legalNavigationPage = await context.newPage();
+    const legalNavigationPages = ["/privacy", "/terms", "/help"];
+    for (const viewport of [
+        { name: "mobile", width: 375, height: 812, indexSelector: ".legal-mobile-index" },
+        { name: "desktop", width: 1440, height: 900, indexSelector: ".legal-index" },
+    ]) {
+        await legalNavigationPage.setViewportSize(viewport);
+
+        for (const path of legalNavigationPages) {
+            await legalNavigationPage.goto(`${baseUrl}${path}`);
+            const index = legalNavigationPage.locator(viewport.indexSelector);
+
+            for (const itemNumber of [1, 2, 3]) {
+                if (viewport.indexSelector === ".legal-mobile-index") {
+                    const details = legalNavigationPage.locator(".legal-mobile-index");
+                    if (!(await details.evaluate((element) => element.open))) {
+                        await details.locator("summary").click();
+                    }
+                }
+
+                const link = index.locator("a[href^='#']").nth(itemNumber);
+                const targetId = (await link.getAttribute("href")).slice(1);
+                await link.click();
+
+                await legalNavigationPage.waitForFunction((sectionId) => {
+                    const links = Array.from(
+                        document.querySelectorAll(
+                            ".legal-index a[href^='#'], .legal-mobile-index a[href^='#']",
+                        ),
+                    );
+                    const selectedLinks = links.filter((item) =>
+                        item.classList.contains("is-current"),
+                    );
+
+                    return (
+                        selectedLinks.length === 2 &&
+                        selectedLinks.every(
+                            (item) =>
+                                item.hash.slice(1) === sectionId &&
+                                item.getAttribute("aria-current") === "location",
+                        )
+                    );
+                }, targetId);
+
+                const selectedNumber = await legalNavigationPage
+                    .locator(`#${targetId} .legal-section-number`)
+                    .evaluate((element) => getComputedStyle(element).backgroundColor);
+
+                if (selectedNumber !== "rgb(231, 244, 255)") {
+                    throw new Error(
+                        "The selected legal section should show its active number style.",
+                    );
+                }
+
+                if (viewport.indexSelector === ".legal-mobile-index") {
+                    const mobileIndexClosed = await legalNavigationPage
+                        .locator(".legal-mobile-index")
+                        .evaluate((element) => !element.open);
+
+                    if (!mobileIndexClosed) {
+                        throw new Error(
+                            "The mobile legal index should close after a section is selected.",
+                        );
+                    }
+                }
+            }
+        }
+
+        console.log(`PASS: legal section selection updates both indexes on ${viewport.name}.`);
+    }
+
+    await legalNavigationPage.close();
+
     // Keep the legal section numbers above WCAG's normal-text contrast minimum.
     const termsPage = await context.newPage();
     for (const viewport of [
