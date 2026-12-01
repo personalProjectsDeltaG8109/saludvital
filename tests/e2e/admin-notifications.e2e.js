@@ -63,7 +63,7 @@ try {
     const context = await browser.newContext({ viewport: { width: 375, height: 812 } });
     const page = await context.newPage();
     const requests = [];
-    await page.route("http://localhost/admin/notifications", (route) =>
+    await page.route("http://localhost/admin/notifications**", (route) =>
         route.fulfill({ status: 200, contentType: "text/html", body: html }),
     );
     await page.route("http://localhost/api/admin/notifications?**", async (route) => {
@@ -164,6 +164,9 @@ try {
     await page.goto("http://localhost/admin/notifications");
     await page.addStyleTag({ content: dashboardStyles });
     await page.addStyleTag({ content: notificationsStyles });
+    if (await page.locator('[data-notification-channel="Sistema"]').count()) {
+        throw new Error("Audit activity must not appear as a message delivery channel.");
+    }
     await page.addScriptTag({ content: notificationsScript });
     await page.waitForSelector("[data-notifications-results]:not([hidden])");
 
@@ -361,6 +364,16 @@ try {
         throw new Error(
             `Accessibility violations: ${accessibility.violations.map((violation) => violation.id).join(", ")}`,
         );
+    }
+
+    await page.goto("http://localhost/admin/notifications?notificationId=1");
+    await page.addScriptTag({ content: notificationsScript });
+    await page.locator("[data-notification-detail-dialog]").waitFor({ state: "visible" });
+    await page.locator("[data-notification-detail-content]").waitFor({ state: "visible" });
+    if (
+        !(await page.locator("[data-notification-detail-fields]").innerText()).includes("WhatsApp")
+    ) {
+        throw new Error("A dashboard notification link should open its matching detail.");
     }
 
     console.log(

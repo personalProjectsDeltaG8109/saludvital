@@ -56,6 +56,7 @@ describe("administrator dashboard notification preferences", () => {
         Notification.count.mockResolvedValue(1);
         Notification.findAll.mockResolvedValue([
             {
+                id: 24,
                 event_type: "AppointmentCancelled",
                 status: "Failed",
                 scheduled_at: new Date("2026-10-27T12:00:00.000Z"),
@@ -81,12 +82,18 @@ describe("administrator dashboard notification preferences", () => {
 
         expect(dashboard.systemNotifications).toEqual([
             {
+                id: 24,
                 eventType: "AppointmentCancelled",
                 status: "Failed",
                 occurredAt: new Date("2026-10-27T12:00:00.000Z"),
             },
         ]);
         expect(dashboard.notificationAlertCount).toBe(1);
+        expect(Notification.findAll).toHaveBeenCalledWith(
+            expect.objectContaining({
+                attributes: ["id", "event_type", "status", "scheduled_at", "sent_at"],
+            }),
+        );
     });
 
     test("counts persisted patient profiles and linked active patient accounts", async () => {
