@@ -966,7 +966,11 @@ if (whatsappPage) {
     function renderChatbotFlowEditor(container, flow = null) {
         const form = element("form", "admin-whatsapp-flow-form");
         form.dataset.chatbotFlowForm = "";
-        const heading = element("h2", "", flow ? "Editar borrador" : "Nuevo borrador");
+        const heading = element(
+            "h2",
+            "",
+            flow?.status === "Published" ? "Preparar una nueva versión" : "Nuevo borrador",
+        );
 
         const nameLabel = element("label", "admin-whatsapp-request-control");
         nameLabel.append(element("span", "", "Nombre del flujo"));
@@ -1009,7 +1013,7 @@ if (whatsappPage) {
                 element(
                     "p",
                     "admin-whatsapp-flow-runtime-note",
-                    `Versión ${flow.version} · Borrador. Guardar creará la versión ${flow.version + 1}.`,
+                    `Versión ${flow.version} · ${flow.status === "Draft" ? "Borrador" : "Publicada"}. Guardar creará una nueva versión en borrador.`,
                 ),
             );
         }
@@ -1017,12 +1021,26 @@ if (whatsappPage) {
             element(
                 "p",
                 "admin-whatsapp-flow-runtime-note",
-                "El borrador no se ejecuta ni afecta conversaciones existentes. La activación está deshabilitada hasta que exista un runtime compatible.",
+                flow?.isActive
+                    ? "Esta versión responde a las conversaciones nuevas. Los cambios solo tendrán efecto después de guardar y publicar una versión nueva."
+                    : flow?.status === "Draft"
+                      ? "Este borrador no se ejecuta hasta que un administrador lo publique."
+                      : flow?.status === "Published"
+                        ? "Esta versión publicada no es la activa. Guardar creará un borrador nuevo."
+                        : "Esta versión archivada se conserva como historial y no responde mensajes.",
             ),
         );
         const save = element("button", "admin-whatsapp-request-submit", "Guardar borrador");
         save.type = "submit";
         form.append(save);
+        if (flow?.status === "Draft") {
+            const publish = element("button", "admin-whatsapp-request-submit", "Publicar versión");
+            publish.type = "button";
+            publish.dataset.chatbotPublishFlow = "";
+            publish.dataset.flowId = String(flow.id);
+            publish.dataset.versionId = String(flow.versionId);
+            form.append(publish);
+        }
         container.replaceChildren(heading, form);
     }
 
@@ -1034,7 +1052,7 @@ if (whatsappPage) {
         const title = element("div");
         title.append(
             element("h2", "", "Flujos de conversación"),
-            element("p", "", "Definiciones persistidas en versiones de borrador."),
+            element("p", "", "Consulta el estado y prepara versiones de tus flujos."),
         );
         const create = element("button", "admin-whatsapp-request-submit", "Nuevo borrador");
         create.type = "button";
@@ -1043,7 +1061,7 @@ if (whatsappPage) {
         listCard.append(listHeading);
 
         if (!chatbotFlows.length) {
-            addEmptyState(listCard, "No hay borradores de flujos guardados.");
+            addEmptyState(listCard, "No hay flujos guardados.");
         } else {
             const list = element("ul", "admin-whatsapp-flow-list");
             chatbotFlows.forEach((flow) => {
@@ -1061,9 +1079,23 @@ if (whatsappPage) {
                         `Versión ${flow.version} · ${flow.definition.steps.length} pasos`,
                     ),
                 );
+                const statusLabel = flow.isActive
+                    ? "Publicado y activo"
+                    : flow.status === "Draft"
+                      ? "Borrador"
+                      : flow.status === "Archived"
+                        ? "Archivado"
+                        : "Publicado";
+                const statusClass = flow.isActive
+                    ? "is-active"
+                    : flow.status === "Draft"
+                      ? "is-pending"
+                      : flow.status === "Archived"
+                        ? "is-cancelled"
+                        : "is-confirmed";
                 open.append(
                     copy,
-                    element("span", "admin-whatsapp-record-status is-pending", "Borrador"),
+                    element("span", `admin-whatsapp-record-status ${statusClass}`, statusLabel),
                 );
                 row.append(open);
                 list.append(row);
@@ -1074,7 +1106,9 @@ if (whatsappPage) {
             element(
                 "p",
                 "admin-whatsapp-flow-runtime-note",
-                "Los borradores no se ejecutan en el chatbot ni modifican conversaciones activas.",
+                data.chatbotEnabled
+                    ? "Las respuestas automáticas están habilitadas por la configuración del servidor."
+                    : "Las respuestas automáticas están deshabilitadas hasta configurar WHATSAPP_CHATBOT_ENABLED=true en el entorno.",
             ),
         );
 
@@ -1085,7 +1119,7 @@ if (whatsappPage) {
             renderChatbotFlowEditor(editor, selectedFlow);
         } else {
             editor.append(
-                element("h2", "", "Selecciona un borrador o crea uno nuevo"),
+                element("h2", "", "Selecciona un flujo o crea uno nuevo"),
                 element("p", "", "Abrir un flujo solo muestra su configuración; no lo ejecuta."),
             );
         }
@@ -1683,6 +1717,40 @@ if (whatsappPage) {
         }
     }
 
+    async function publishChatbotFlow(button) {
+        const { flowId, versionId } = button.dataset;
+        const shouldPublish = window.confirm(
+            "¿Publicar esta versión? Las conversaciones nuevas empezarán a usar este flujo.",
+        );
+        if (!shouldPublish) return;
+
+        button.disabled = true;
+        feedback.textContent = "Publicando el flujo…";
+        feedback.classList.remove("is-error");
+        try {
+            const endpoint =
+                whatsappPage.dataset.whatsappEndpoint +
+                `/flows/${encodeURIComponent(flowId)}/versions/${encodeURIComponent(versionId)}/publish`;
+            const response = await fetch(endpoint, {
+                method: "POST",
+                headers: { Accept: "application/json" },
+                cache: "no-store",
+            });
+            const result = await response.json();
+            if (!response.ok)
+                throw new Error(result.message || "No fue posible publicar el flujo.");
+            selectedFlowId = Number(result.id);
+            await load("flows", 1);
+            feedback.textContent = "Flujo publicado correctamente.";
+        } catch (error) {
+            feedback.textContent = error.message || "No fue posible publicar el flujo.";
+            feedback.classList.add("is-error");
+            feedback.setAttribute("role", "alert");
+        } finally {
+            button.disabled = false;
+        }
+    }
+
     panel.addEventListener("click", (event) => {
         const createFlow = event.target.closest("[data-chatbot-new-flow]");
         if (createFlow) {
@@ -1697,6 +1765,11 @@ if (whatsappPage) {
             const editor = panel.querySelector("[data-chatbot-flow-editor]");
             const flow = chatbotFlows.find((item) => item.id === selectedFlowId);
             if (editor && flow) renderChatbotFlowEditor(editor, flow);
+            return;
+        }
+        const publishFlow = event.target.closest("[data-chatbot-publish-flow]");
+        if (publishFlow) {
+            publishChatbotFlow(publishFlow);
             return;
         }
         const deliveryLink = event.target.closest("[data-whatsapp-open-deliveries]");

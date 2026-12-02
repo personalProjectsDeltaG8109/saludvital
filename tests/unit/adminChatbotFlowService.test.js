@@ -12,15 +12,22 @@ jest.unstable_mockModule("../../src/models/ChatbotFlow.js", () => ({
     default: { findAll: jest.fn(), findByPk: jest.fn(), create: jest.fn() },
 }));
 jest.unstable_mockModule("../../src/models/ChatbotFlowVersion.js", () => ({
-    default: { findOne: jest.fn(), create: jest.fn() },
+    default: { findOne: jest.fn(), findByPk: jest.fn(), create: jest.fn() },
+}));
+jest.unstable_mockModule("../../src/models/WhatsAppChatbotRuntimeSetting.js", () => ({
+    default: { findByPk: jest.fn() },
 }));
 
 const ChatbotFlow = (await import("../../src/models/ChatbotFlow.js")).default;
 const ChatbotFlowVersion = (await import("../../src/models/ChatbotFlowVersion.js")).default;
+const WhatsAppChatbotRuntimeSetting = (
+    await import("../../src/models/WhatsAppChatbotRuntimeSetting.js")
+).default;
 const {
     getAdminChatbotFlows,
     getAdminChatbotFlow,
     saveAdminChatbotFlowDraft,
+    publishAdminChatbotFlow,
     validateChatbotFlowInput,
 } = await import("../../src/modules/admin/services/adminChatbotFlowService.js");
 
@@ -106,6 +113,7 @@ describe("administrator chatbot flow draft service", () => {
             { transaction },
         );
         expect(saved).toMatchObject({ id: 12, versionId: 22, version: 1, status: "Draft" });
+        expect(WhatsAppChatbotRuntimeSetting.findByPk).not.toHaveBeenCalled();
     });
 
     test("saves edits as a new version instead of replacing history", async () => {
@@ -130,17 +138,18 @@ describe("administrator chatbot flow draft service", () => {
     });
 
     test("lists the latest persisted version and returns version history", async () => {
+        WhatsAppChatbotRuntimeSetting.findByPk.mockResolvedValue({ active_flow_version_id: 24 });
         ChatbotFlow.findAll.mockResolvedValue([
             modelRecord({
                 id: 12,
-                versions: [{ id: 24, version_number: 4, ...validInput, status: "Draft" }],
+                versions: [{ id: 24, version_number: 4, ...validInput, status: "Published" }],
             }),
         ]);
         ChatbotFlow.findByPk.mockResolvedValue(
             modelRecord({
                 id: 12,
                 versions: [
-                    { id: 24, version_number: 4, ...validInput, status: "Draft" },
+                    { id: 24, version_number: 4, ...validInput, status: "Published" },
                     { id: 23, version_number: 3, ...validInput, status: "Draft" },
                 ],
             }),
@@ -150,8 +159,96 @@ describe("administrator chatbot flow draft service", () => {
         const detail = await getAdminChatbotFlow(12);
 
         expect(list).toHaveLength(1);
-        expect(list[0]).toMatchObject({ id: 12, versionId: 24, version: 4, name: validInput.name });
+        expect(list[0]).toMatchObject({
+            id: 12,
+            versionId: 24,
+            version: 4,
+            name: validInput.name,
+            isActive: true,
+        });
         expect(detail.versions.map((version) => version.version)).toEqual([4, 3]);
+        expect(detail.versions[0].isActive).toBe(true);
+    });
+
+    test("publishes a valid draft and switches the active version in one transaction", async () => {
+        const flow = { id: 12 };
+        const draft = {
+            id: 22,
+            flow_id: 12,
+            version_number: 2,
+            ...validInput,
+            status: "Draft",
+            update: jest.fn(async (values) => Object.assign(draft, values)),
+        };
+        const previousPublishedVersion = {
+            id: 20,
+            status: "Published",
+            update: jest.fn(async (values) => Object.assign(previousPublishedVersion, values)),
+        };
+        const runtimeSetting = {
+            active_flow_version_id: 20,
+            update: jest.fn(async (values) => Object.assign(runtimeSetting, values)),
+        };
+        ChatbotFlow.findByPk.mockResolvedValue(flow);
+        ChatbotFlowVersion.findOne.mockResolvedValue(draft);
+        ChatbotFlowVersion.findByPk.mockResolvedValue(previousPublishedVersion);
+        WhatsAppChatbotRuntimeSetting.findByPk.mockResolvedValue(runtimeSetting);
+
+        const published = await publishAdminChatbotFlow(7, "12", "22");
+
+        expect(ChatbotFlow.findByPk).toHaveBeenCalledWith(12, {
+            transaction,
+            lock: transactionLock,
+        });
+        expect(ChatbotFlowVersion.findOne).toHaveBeenCalledWith({
+            where: { id: 22, flow_id: 12 },
+            transaction,
+            lock: transactionLock,
+        });
+        expect(previousPublishedVersion.update).toHaveBeenCalledWith(
+            { status: "Archived" },
+            { transaction },
+        );
+        expect(draft.update).toHaveBeenCalledWith({ status: "Published" }, { transaction });
+        expect(runtimeSetting.update).toHaveBeenCalledWith(
+            { active_flow_version_id: 22 },
+            { transaction },
+        );
+        expect(published).toMatchObject({
+            id: 12,
+            versionId: 22,
+            status: "Published",
+            isActive: true,
+        });
+    });
+
+    test("does not publish a version that is not a draft", async () => {
+        ChatbotFlow.findByPk.mockResolvedValue({ id: 12 });
+        ChatbotFlowVersion.findOne.mockResolvedValue({ id: 22, status: "Published" });
+
+        await expect(publishAdminChatbotFlow(7, 12, 22)).rejects.toMatchObject({
+            statusCode: 409,
+        });
+        expect(WhatsAppChatbotRuntimeSetting.findByPk).not.toHaveBeenCalled();
+    });
+
+    test("keeps the current version active when runtime settings are unavailable", async () => {
+        const draft = {
+            id: 22,
+            flow_id: 12,
+            ...validInput,
+            status: "Draft",
+            update: jest.fn(),
+        };
+        ChatbotFlow.findByPk.mockResolvedValue({ id: 12 });
+        ChatbotFlowVersion.findOne.mockResolvedValue(draft);
+        WhatsAppChatbotRuntimeSetting.findByPk.mockResolvedValue(null);
+
+        await expect(publishAdminChatbotFlow(7, 12, 22)).rejects.toMatchObject({
+            statusCode: 503,
+        });
+        expect(draft.update).not.toHaveBeenCalled();
+        expect(ChatbotFlowVersion.findByPk).not.toHaveBeenCalled();
     });
 
     test("invalid configuration is rejected before starting a transaction", async () => {

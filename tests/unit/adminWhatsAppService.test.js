@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, jest, test } from "@jest/globals";
+﻿import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 
 const gte = Symbol("gte");
 const lt = Symbol("lt");
@@ -45,6 +45,12 @@ const { getAdminWhatsAppData } =
     await import("../../src/modules/admin/services/adminWhatsAppService.js");
 const { getAdminChatbotFlows } =
     await import("../../src/modules/admin/services/adminChatbotFlowService.js");
+const originalChatbotSetting = process.env.WHATSAPP_CHATBOT_ENABLED;
+
+afterEach(() => {
+    if (originalChatbotSetting === undefined) delete process.env.WHATSAPP_CHATBOT_ENABLED;
+    else process.env.WHATSAPP_CHATBOT_ENABLED = originalChatbotSetting;
+});
 
 function modelRecord(record) {
     return { get: () => ({ ...record }) };
@@ -408,12 +414,22 @@ describe("administrator WhatsApp overview service", () => {
         expect(result.deliveryTotal).toBe(0);
     });
 
-    test("keeps unknown chatbot runtime state distinct from provider configuration", async () => {
+    test("shows the chatbot state from its explicit server setting", async () => {
+        process.env.WHATSAPP_CHATBOT_ENABLED = "false";
         const result = await getAdminWhatsAppData({}, new Date("2026-10-28T16:00:00Z"));
 
-        expect(result.chatbotStatus).toBe("Unknown");
-        expect(result.chatbotStatusMessage).toContain("No hay una verificación operativa");
+        expect(result.chatbotStatus).toBe("Disabled");
+        expect(result.chatbotStatusMessage).toContain("deshabilitadas");
         expect(result.summary.configurationStatus).toBe("Configured");
+    });
+
+    test("shows enabled when the server setting is explicitly true", async () => {
+        process.env.WHATSAPP_CHATBOT_ENABLED = "true";
+
+        const result = await getAdminWhatsAppData({}, new Date("2026-10-28T16:00:00Z"));
+
+        expect(result.chatbotStatus).toBe("Enabled");
+        expect(result.chatbotStatusMessage).toContain("habilitadas");
     });
 
     test("loads persisted chatbot drafts only for the flows section", async () => {

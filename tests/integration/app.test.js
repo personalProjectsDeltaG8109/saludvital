@@ -359,6 +359,15 @@ describe("SaludVital application", () => {
         expect(response.headers.location).toBe("/login");
     });
 
+    test("chatbot flows can only be published by authenticated administrators", async () => {
+        const response = await request(app)
+            .post("/api/admin/whatsapp/flows/1/versions/2/publish")
+            .redirects(0);
+
+        expect(response.status).toBe(303);
+        expect(response.headers.location).toBe("/login");
+    });
+
     test("specialty directory API requires an authenticated administrator", async () => {
         const response = await request(app).get("/api/admin/specialties").redirects(0);
 

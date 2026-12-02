@@ -57,8 +57,9 @@ function overviewData(tab = "summary", period = 7) {
                 },
             ],
         },
-        chatbotStatus: "Unknown",
-        chatbotStatusMessage: "No hay una verificación operativa del chatbot disponible.",
+        chatbotStatus: "Disabled",
+        chatbotStatusMessage:
+            "Las respuestas automáticas están deshabilitadas; habilítalas con WHATSAPP_CHATBOT_ENABLED=true.",
         conversationsByDay: [
             { date: "2026-10-27", label: "Mar 27", count: 3 },
             { date: "2026-10-28", label: "Mié 28", count: 1 },
@@ -162,14 +163,27 @@ try {
                 window.whatsappResponse.chatbotFlows = [
                     {
                         id: 1,
+                        versionId: 22,
                         version: 1,
                         name: body.name,
                         description: body.description,
                         status: "Draft",
+                        isActive: false,
                         definition: body.definition,
                     },
                 ];
                 return { ok: true, json: async () => ({ id: 1 }) };
+            }
+            if (
+                requestUrl.pathname === "/api/admin/whatsapp/flows/1/versions/22/publish" &&
+                options.method === "POST"
+            ) {
+                window.whatsappResponse.chatbotFlows[0].status = "Published";
+                window.whatsappResponse.chatbotFlows[0].isActive = true;
+                return {
+                    ok: true,
+                    json: async () => ({ id: 1, versionId: 22, status: "Published" }),
+                };
             }
             if (requestUrl.pathname.endsWith("/conversations/12")) {
                 return {
@@ -429,7 +443,7 @@ try {
         window.failWhatsAppRequest = false;
     });
     await page.getByRole("button", { name: "Reintentar" }).click();
-    await page.getByText("No hay borradores de flujos guardados.").waitFor();
+    await page.getByText("No hay flujos guardados.").waitFor();
     await page.getByRole("button", { name: "Nuevo borrador" }).click();
     await page.getByLabel("Nombre del flujo").fill("Prueba de borrador");
     await page.getByLabel("Descripción").fill("Flujo de demostración guardado en prueba.");
@@ -445,13 +459,21 @@ try {
     if (savedFlow?.name !== "Prueba de borrador" || savedFlow.definition.steps.length !== 1) {
         throw new Error("A valid chatbot draft must be submitted with its structured definition.");
     }
-    if (await page.getByRole("button", { name: "Activar" }).count()) {
-        throw new Error("Draft-only flow management must not expose an activation control.");
-    }
+    await page.getByRole("button", { name: /Publicar versi/ }).waitFor();
+    page.once("dialog", (dialog) => dialog.accept());
+    await page.getByRole("button", { name: /Publicar versi/ }).click();
+    await page.getByText("Flujo publicado correctamente.").waitFor();
+    await page.getByText("Publicado y activo", { exact: true }).waitFor();
     await page.getByRole("tab", { name: "Plantillas de mensajes" }).click();
     const templateRecords = page.locator("[data-template-record]");
     if ((await templateRecords.count()) !== 4) {
         throw new Error("The catalog must include all four appointment template types.");
+    }
+    if ((await page.getByText("No consultada", { exact: true }).count()) !== 4) {
+        throw new Error("Provider approval must remain unknown for all four local templates.");
+    }
+    if ((await templateRecords.locator("button").count()) !== 0) {
+        throw new Error("The template catalog must remain read-only without provider support.");
     }
     const templateSummaryCounts = page.locator(".admin-whatsapp-count-card strong");
     if ((await templateSummaryCounts.first().textContent()) !== "4") {

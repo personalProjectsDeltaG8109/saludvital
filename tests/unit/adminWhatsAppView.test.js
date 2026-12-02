@@ -25,8 +25,9 @@ function createOverviewData(overrides = {}) {
                 { name: "Cancelación de cita", configured: false },
             ],
         },
-        chatbotStatus: "Unknown",
-        chatbotStatusMessage: "No hay una verificación operativa del chatbot disponible.",
+        chatbotStatus: "Disabled",
+        chatbotEnabled: false,
+        chatbotStatusMessage: "Las respuestas automáticas están deshabilitadas.",
         conversationsByDay: [{ date: "2026-10-28", label: "Mié 28", count: 0 }],
         appointmentRequestStatuses: [
             { status: "Pending", label: "Pendientes", count: 0 },
@@ -79,7 +80,7 @@ describe("administrator WhatsApp overview view", () => {
         expect(html).toContain("Configuración e integración");
         expect(html).toContain("No hay conversaciones iniciadas durante este período.");
         expect(html).toContain("No hay solicitudes registradas durante este período.");
-        expect(html).toContain("Estado no disponible");
+        expect(html).toContain("Respuestas automáticas desactivadas");
         expect(html).toContain("No verificado");
         expect(html).toContain("Configuración local incompleta");
         expect(html).not.toMatch(/Conectado|Activo|%|\+\d{10,}/);
@@ -204,7 +205,7 @@ describe("administrator WhatsApp overview view", () => {
         expect(html).not.toContain("Nueva plantilla");
     });
 
-    test("renders only persisted chatbot draft data and keeps activation unavailable", () => {
+    test("renders persisted chatbot draft data and explains its publication state", () => {
         const html = pug.renderFile("views/admin/whatsapp.pug", {
             pageTitle: "WhatsApp y chatbot | SaludVital",
             adminName: "Administradora",
@@ -213,8 +214,11 @@ describe("administrator WhatsApp overview view", () => {
                 chatbotFlows: [
                     {
                         id: 9,
+                        versionId: 20,
                         version: 2,
                         name: "Flujo configurado",
+                        status: "Draft",
+                        isActive: false,
                         description: "Definición almacenada",
                         definition: {
                             startStepId: "welcome",
@@ -230,7 +234,7 @@ describe("administrator WhatsApp overview view", () => {
         expect(html).toContain("Flujo configurado");
         expect(html).toContain("Versión 2 · 1 pasos");
         expect(html).toContain("Borrador");
-        expect(html).toContain("No se modificarán conversaciones activas");
+        expect(html).toContain("Un borrador no cambia las respuestas");
         expect(html).not.toContain("Activar flujo");
     });
 });

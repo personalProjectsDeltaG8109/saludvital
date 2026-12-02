@@ -57,6 +57,7 @@ import {
 } from "../services/adminWhatsAppService.js";
 import {
     getAdminChatbotFlow,
+    publishAdminChatbotFlow,
     saveAdminChatbotFlowDraft,
 } from "../services/adminChatbotFlowService.js";
 import { getAdminHeaderIdentity, getAdminProfile } from "../services/adminProfileService.js";
@@ -784,6 +785,27 @@ adminRoutes.patch(
         } catch (error) {
             if (error.statusCode)
                 return res.status(error.statusCode).json({ message: error.message });
+            return next(error);
+        }
+    },
+);
+
+adminRoutes.post(
+    "/api/admin/whatsapp/flows/:flowId/versions/:versionId/publish",
+    ...requireAdministrator,
+    async (req, res, next) => {
+        try {
+            return res.json(
+                await publishAdminChatbotFlow(
+                    req.auth.userId,
+                    req.params.flowId,
+                    req.params.versionId,
+                ),
+            );
+        } catch (error) {
+            if (error.statusCode) {
+                return res.status(error.statusCode).json({ message: error.message });
+            }
             return next(error);
         }
     },
