@@ -2,6 +2,7 @@ import database from "../../../../config/database.js";
 import "../../../models/associations.js";
 import ChatbotFlow from "../../../models/ChatbotFlow.js";
 import ChatbotFlowVersion from "../../../models/ChatbotFlowVersion.js";
+import WhatsAppChatbotRuntimeSetting from "../../../models/WhatsAppChatbotRuntimeSetting.js";
 
 const MAX_FLOW_COUNT = 100;
 const MAX_STEP_COUNT = 50;
@@ -163,36 +164,50 @@ function mapVersion(version) {
 }
 
 export async function getAdminChatbotFlows() {
-    const flows = await ChatbotFlow.findAll({
-        attributes: ["id", "created_at", "updated_at"],
-        include: [
-            {
-                model: ChatbotFlowVersion,
-                as: "versions",
-                attributes: [
-                    "id",
-                    "version_number",
-                    "name",
-                    "description",
-                    "status",
-                    "definition",
-                    "created_at",
-                ],
-                separate: true,
-                limit: 1,
-                order: [["version_number", "DESC"]],
-            },
-        ],
-        order: [
-            ["updated_at", "DESC"],
-            ["id", "DESC"],
-        ],
-        limit: MAX_FLOW_COUNT,
-    });
+    const [flows, runtimeSetting] = await Promise.all([
+        ChatbotFlow.findAll({
+            attributes: ["id", "created_at", "updated_at"],
+            include: [
+                {
+                    model: ChatbotFlowVersion,
+                    as: "versions",
+                    attributes: [
+                        "id",
+                        "version_number",
+                        "name",
+                        "description",
+                        "status",
+                        "definition",
+                        "created_at",
+                    ],
+                    separate: true,
+                    limit: 1,
+                    order: [["version_number", "DESC"]],
+                },
+            ],
+            order: [
+                ["updated_at", "DESC"],
+                ["id", "DESC"],
+            ],
+            limit: MAX_FLOW_COUNT,
+        }),
+        WhatsAppChatbotRuntimeSetting.findByPk(1, {
+            attributes: ["active_flow_version_id"],
+        }),
+    ]);
+    const activeVersionId = Number(runtimeSetting?.active_flow_version_id) || null;
     return flows.flatMap((flow) => {
         const record = flow.get({ plain: true });
         const latestVersion = record.versions?.[0];
-        return latestVersion ? [{ ...mapVersion(latestVersion), id: Number(record.id) }] : [];
+        return latestVersion
+            ? [
+                  {
+                      ...mapVersion(latestVersion),
+                      id: Number(record.id),
+                      isActive: Number(latestVersion.id) === activeVersionId,
+                  },
+              ]
+            : [];
     });
 }
 
@@ -219,7 +234,17 @@ export async function getAdminChatbotFlow(flowId) {
     });
     if (!flow) throw serviceError("No encontramos ese flujo.", 404);
     const record = flow.get({ plain: true });
-    return { id: Number(record.id), versions: (record.versions || []).map(mapVersion) };
+    const runtimeSetting = await WhatsAppChatbotRuntimeSetting.findByPk(1, {
+        attributes: ["active_flow_version_id"],
+    });
+    const activeVersionId = Number(runtimeSetting?.active_flow_version_id) || null;
+    return {
+        id: Number(record.id),
+        versions: (record.versions || []).map((version) => ({
+            ...mapVersion(version),
+            isActive: Number(version.id) === activeVersionId,
+        })),
+    };
 }
 
 export async function saveAdminChatbotFlowDraft(actorId, flowId, input) {
@@ -263,5 +288,64 @@ export async function saveAdminChatbotFlowDraft(actorId, flowId, input) {
         );
         await flow.update({ updated_at: new Date() }, { transaction });
         return { ...mapVersion(savedVersion), id: Number(flow.id) };
+    });
+}
+
+export async function publishAdminChatbotFlow(actorId, flowId, versionId) {
+    if (!Number.isSafeInteger(Number(actorId)) || Number(actorId) < 1) {
+        throw serviceError("La sesión del administrador no es válida.", 401);
+    }
+    const id = parseFlowId(flowId);
+    const versionRecordId = Number(versionId);
+    if (!Number.isSafeInteger(versionRecordId) || versionRecordId < 1) {
+        throw serviceError("El identificador de la versión no es válido.");
+    }
+
+    return database.transaction(async (transaction) => {
+        const flow = await ChatbotFlow.findByPk(id, {
+            transaction,
+            lock: transaction.LOCK.UPDATE,
+        });
+        if (!flow) throw serviceError("No encontramos ese flujo.", 404);
+
+        const version = await ChatbotFlowVersion.findOne({
+            where: { id: versionRecordId, flow_id: id },
+            transaction,
+            lock: transaction.LOCK.UPDATE,
+        });
+        if (!version) throw serviceError("No encontramos esa versión del flujo.", 404);
+        if (version.status !== "Draft") {
+            throw serviceError("Solo se pueden publicar versiones guardadas como borrador.", 409);
+        }
+
+        validateChatbotFlowInput({
+            name: version.name,
+            description: version.description,
+            definition: version.definition,
+        });
+
+        const runtimeSetting = await WhatsAppChatbotRuntimeSetting.findByPk(1, {
+            transaction,
+            lock: transaction.LOCK.UPDATE,
+        });
+        if (!runtimeSetting) {
+            throw serviceError("La configuración del chatbot no está disponible.", 503);
+        }
+
+        const previousVersionId = Number(runtimeSetting.active_flow_version_id) || null;
+        if (previousVersionId && previousVersionId !== versionRecordId) {
+            const previousVersion = await ChatbotFlowVersion.findByPk(previousVersionId, {
+                transaction,
+                lock: transaction.LOCK.UPDATE,
+            });
+            if (previousVersion?.status === "Published") {
+                await previousVersion.update({ status: "Archived" }, { transaction });
+            }
+        }
+
+        await version.update({ status: "Published" }, { transaction });
+        await runtimeSetting.update({ active_flow_version_id: versionRecordId }, { transaction });
+
+        return { ...mapVersion(version), id, isActive: true };
     });
 }
