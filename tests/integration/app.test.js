@@ -304,6 +304,15 @@ describe("SaludVital application", () => {
         expect(response.headers.location).toBe("/login");
     });
 
+    test("Meta template status check requires an authenticated administrator", async () => {
+        const response = await request(app)
+            .post("/api/admin/whatsapp/templates/check")
+            .redirects(0);
+
+        expect(response.status).toBe(303);
+        expect(response.headers.location).toBe("/login");
+    });
+
     test("WhatsApp appointment request filters require an authenticated administrator", async () => {
         const response = await request(app)
             .get("/api/admin/whatsapp?tab=requests&status=Pending")

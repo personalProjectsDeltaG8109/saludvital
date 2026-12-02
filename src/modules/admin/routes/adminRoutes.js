@@ -55,6 +55,7 @@ import {
     getAdminWhatsAppConversation,
     getAdminWhatsAppData,
 } from "../services/adminWhatsAppService.js";
+import { checkAdminWhatsAppTemplateStatus } from "../services/adminWhatsAppTemplateService.js";
 import {
     getAdminChatbotFlow,
     publishAdminChatbotFlow,
@@ -905,6 +906,24 @@ adminRoutes.get("/api/admin/whatsapp", ...requireAdministrator, async (req, res,
         return next(error);
     }
 });
+
+adminRoutes.post(
+    "/api/admin/whatsapp/templates/check",
+    ...requireAdministrator,
+    async (_req, res) => {
+        res.set("Cache-Control", "no-store");
+        try {
+            return res.json(await checkAdminWhatsAppTemplateStatus());
+        } catch (error) {
+            if (error.statusCode) {
+                return res.status(error.statusCode).json({ message: error.message });
+            }
+            return res.status(503).json({
+                message: "No fue posible consultar las plantillas en Meta. Inténtalo de nuevo.",
+            });
+        }
+    },
+);
 
 adminRoutes.get("/api/admin/notifications", ...requireAdministrator, async (req, res) => {
     try {
