@@ -26,6 +26,7 @@ import { sendWhatsAppIdentityCode } from "./resendEmailService.js";
 import { MAX_WHATSAPP_TEXT_LENGTH, sendWhatsAppReply } from "./whatsappService.js";
 import { processMetaDeliveryStatus } from "./whatsappDeliveryStatusService.js";
 import { AppointmentError } from "../errors/appointmentError.js";
+import { isWhatsAppChatbotEnabled } from "../../../shared/utils/whatsappChatbotSettings.js";
 
 const META_PROVIDER = "Meta WhatsApp Cloud API";
 const DEFAULT_RETENTION_DAYS = 30;
@@ -95,12 +96,6 @@ function getPhoneNumberId() {
 
 function getAccountId() {
     return getPhoneNumberId();
-}
-
-function isChatbotEnabled() {
-    return (
-        process.env.NODE_ENV !== "production" && process.env.WHATSAPP_CHATBOT_ENABLED !== "false"
-    );
 }
 
 function retentionDays() {
@@ -1021,7 +1016,7 @@ async function processInboundMessage(message, accountId) {
         ],
     });
     const activeFlow = runtimeSettings?.activeFlowVersion;
-    if (!activeFlow || activeFlow.status !== "Published" || !isChatbotEnabled()) {
+    if (!activeFlow || activeFlow.status !== "Published" || !isWhatsAppChatbotEnabled()) {
         await WhatsAppMessage.update(
             { processing_status: "Processed", processed_at: new Date() },
             {

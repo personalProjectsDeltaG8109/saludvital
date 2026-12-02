@@ -10,6 +10,7 @@ import { getWhatsAppIntegrationStatus } from "./adminDashboardService.js";
 import { getAdminChatbotFlows } from "./adminChatbotFlowService.js";
 import { getAdminWhatsAppTemplateConfiguration } from "./adminWhatsAppTemplateService.js";
 import { getSafeDeliveryError } from "./notificationDeliveryDisplayService.js";
+import { isWhatsAppChatbotEnabled } from "../../../shared/utils/whatsappChatbotSettings.js";
 
 const PAGE_SIZE = 8;
 const SUMMARY_LIMIT = 6;
@@ -377,6 +378,7 @@ function getSafeIntegrationConfiguration() {
 
     return {
         provider: "Meta WhatsApp Cloud API",
+        chatbotEnabled: isWhatsAppChatbotEnabled(),
         senderConfigured: Boolean(process.env.META_WHATSAPP_PHONE_NUMBER_ID?.trim()),
         credentialsConfigured: Boolean(process.env.META_WHATSAPP_ACCESS_TOKEN?.trim()),
         businessAccountConfigured: Boolean(process.env.META_WHATSAPP_BUSINESS_ACCOUNT_ID?.trim()),
@@ -410,9 +412,7 @@ function getSafeIntegrationConfiguration() {
             },
         },
         notificationDeliveryEnabled: process.env.NOTIFICATION_DELIVERY_ENABLED === "true",
-        chatbotEnabled:
-            process.env.NODE_ENV !== "production" &&
-            process.env.WHATSAPP_CHATBOT_ENABLED !== "false",
+        chatbotEnabled: isWhatsAppChatbotEnabled(),
         templates: getAdminWhatsAppTemplateConfiguration(),
     };
 }
@@ -593,8 +593,10 @@ async function getWhatsAppOverview(activityDays, referenceDate) {
             activeConversations: Number(conversationCounts.Active) || 0,
             configurationStatus: integrationStatus,
         },
-        chatbotStatus: "Unknown",
-        chatbotStatusMessage: "No hay una verificación operativa del chatbot disponible.",
+        chatbotStatus: isWhatsAppChatbotEnabled() ? "Enabled" : "Disabled",
+        chatbotStatusMessage: isWhatsAppChatbotEnabled()
+            ? "Las respuestas automáticas están habilitadas por la configuración del servidor."
+            : "Las respuestas automáticas están deshabilitadas; habilítalas con WHATSAPP_CHATBOT_ENABLED=true.",
         conversationsByDay: buildConversationActivity(activityRows, activityRange, activityDays),
         appointmentRequestStatuses: requestStatusChart.statuses,
         requestStatusTotal: requestStatusChart.total,
@@ -772,7 +774,10 @@ async function getWhatsAppSectionData(filters, referenceDate) {
         return getDeliverySection(filters);
     }
     if (filters.tab === "flows") {
-        return { chatbotFlows: await getAdminChatbotFlows() };
+        return {
+            chatbotFlows: await getAdminChatbotFlows(),
+            chatbotEnabled: isWhatsAppChatbotEnabled(),
+        };
     }
     if (filters.tab === "templates" || filters.tab === "settings") {
         return { integrationConfiguration: getSafeIntegrationConfiguration() };

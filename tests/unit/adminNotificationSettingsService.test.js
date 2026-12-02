@@ -178,7 +178,7 @@ describe("administrator notification settings", () => {
         expect(preflight.manualChecks.length).toBeGreaterThan(0);
     });
 
-    test("rejects example placeholders and checks the chatbot identity secret", () => {
+    test("keeps the chatbot disabled by default and checks the identity secret", () => {
         clearProviderConfiguration();
         process.env.NODE_ENV = "development";
         process.env.WHATSAPP_VERIFICATION_SECRET = "replace_with_a_long_random_secret";
@@ -189,9 +189,20 @@ describe("administrator notification settings", () => {
 
         expect(whatsapp.webhookReady).toBe(false);
         expect(whatsapp.missingWebhookVariables).toContain("META_WHATSAPP_WEBHOOK_VERIFY_TOKEN");
-        expect(preflight.chatbot.runtimeEnabled).toBe(true);
+        expect(preflight.chatbot.runtimeEnabled).toBe(false);
         expect(preflight.chatbot.identityVerificationReady).toBe(false);
         expect(preflight.chatbot.missingVariables).toEqual(["WHATSAPP_VERIFICATION_SECRET"]);
+    });
+
+    test("enables the chatbot in production only when explicitly configured", () => {
+        clearProviderConfiguration();
+        process.env.NODE_ENV = "production";
+        process.env.WHATSAPP_CHATBOT_ENABLED = "true";
+
+        expect(getNotificationProviderPreflight().chatbot.runtimeEnabled).toBe(true);
+
+        process.env.WHATSAPP_CHATBOT_ENABLED = "false";
+        expect(getNotificationProviderPreflight().chatbot.runtimeEnabled).toBe(false);
     });
 
     test("reports delivery disabled without changing patient-specific settings", () => {

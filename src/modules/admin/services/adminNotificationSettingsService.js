@@ -1,4 +1,5 @@
 import { getNotificationProviderCheckAvailability } from "./adminNotificationProviderCheckService.js";
+import { isWhatsAppChatbotEnabled } from "../../../shared/utils/whatsappChatbotSettings.js";
 
 const CHANNEL_CONFIGURATION = [
     {
@@ -146,8 +147,7 @@ export function getAdminNotificationSettings() {
 
 export function getNotificationProviderPreflight() {
     const deliveryEnabled = process.env.NOTIFICATION_DELIVERY_ENABLED === "true";
-    const chatbotRuntimeEnabled =
-        process.env.NODE_ENV !== "production" && process.env.WHATSAPP_CHATBOT_ENABLED !== "false";
+    const chatbotRuntimeEnabled = isWhatsAppChatbotEnabled();
     const chatbotVerificationReady = isEnvironmentValueConfigured("WHATSAPP_VERIFICATION_SECRET");
 
     return {
@@ -178,7 +178,7 @@ export function getNotificationProviderPreflight() {
             "Resend: verificar el dominio del remitente en la cuenta del proveedor.",
             "Inalambria Express: configurar INALAMBRIA_API_KEY, saldo y un destinatario de prueba autorizado.",
             "Enviar pruebas controladas a destinatarios autorizados antes de habilitar producción.",
-            "Chatbot: se mantiene deshabilitado en producción hasta una decisión de despliegue y validación.",
+            "Chatbot: solo responde cuando WHATSAPP_CHATBOT_ENABLED=true; configura la variable por separado en cada entorno.",
         ],
     };
 }

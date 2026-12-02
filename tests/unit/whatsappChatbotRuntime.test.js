@@ -195,6 +195,48 @@ describe("WhatsApp chatbot appointment safeguards", () => {
         );
     });
 
+    test("does not reply when the activation setting is missing in development", async () => {
+        delete process.env.WHATSAPP_CHATBOT_ENABLED;
+        process.env.NODE_ENV = "development";
+        const conversation = createConversation(null, null);
+        mockConversation.findOne.mockResolvedValue(conversation);
+
+        await processMetaWhatsAppWebhook(
+            createWebhook({
+                id: "inbound-chatbot-disabled-by-default",
+                from: "573001234567",
+                type: "text",
+                text: { body: "Hola" },
+            }),
+        );
+
+        expect(mockSendWhatsApp.sendWhatsAppReply).not.toHaveBeenCalled();
+        expect(mockMessage.update).toHaveBeenCalledWith(
+            expect.objectContaining({ processing_status: "Processed" }),
+            expect.any(Object),
+        );
+    });
+
+    test("replies in production when activation is explicitly enabled", async () => {
+        process.env.WHATSAPP_CHATBOT_ENABLED = "true";
+        process.env.NODE_ENV = "production";
+        const conversation = createConversation(null, null);
+        mockConversation.findOne.mockResolvedValue(conversation);
+
+        await processMetaWhatsAppWebhook(
+            createWebhook({
+                id: "inbound-chatbot-enabled-in-production",
+                from: "573001234567",
+                type: "text",
+                text: { body: "Hola" },
+            }),
+        );
+
+        expect(mockSendWhatsApp.sendWhatsAppReply).toHaveBeenCalledWith(
+            expect.objectContaining({ text: expect.stringContaining("Soy el asistente") }),
+        );
+    });
+
     test("shows only real available dates after the patient selects a booking doctor", async () => {
         const conversation = createConversation({
             step: "booking_doctor",
