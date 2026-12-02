@@ -3,8 +3,12 @@ section.admin-whatsapp-flow-layout(aria-labelledby="chatbot-flows-title")
         header.admin-whatsapp-card-heading
             div
                 h2#chatbot-flows-title Flujos de conversación
-                p Los cambios se guardan como borradores versionados.
+                p Prepara una versión nueva y publícala cuando esté lista.
             button.admin-whatsapp-request-submit(type="button", data-chatbot-new-flow) Nuevo borrador
+        if whatsapp.chatbotEnabled
+            p.admin-whatsapp-flow-runtime-note Las respuestas automáticas están habilitadas en la configuración del servidor.
+        else
+            p.admin-whatsapp-flow-runtime-note Las respuestas automáticas están deshabilitadas. Se activan al configurar WHATSAPP_CHATBOT_ENABLED=true en el entorno.
         if whatsapp.chatbotFlows && whatsapp.chatbotFlows.length
             ul.admin-whatsapp-flow-list
                 each flow in whatsapp.chatbotFlows
@@ -17,10 +21,17 @@ section.admin-whatsapp-flow-layout(aria-labelledby="chatbot-flows-title")
                                 strong= flow.name
                                 small= flow.description || "Sin descripción"
                                 small= "Versión " + flow.version + " · " + flow.definition.steps.length + " pasos"
-                            span.admin-whatsapp-record-status.is-pending Borrador
+                            if flow.isActive
+                                span.admin-whatsapp-record-status.is-active Publicado y activo
+                            else if flow.status === "Draft"
+                                span.admin-whatsapp-record-status.is-pending Borrador
+                            else if flow.status === "Archived"
+                                span.admin-whatsapp-record-status.is-cancelled Archivado
+                            else
+                                span.admin-whatsapp-record-status.is-confirmed Publicado
         else
-            p.admin-whatsapp-empty No hay borradores de flujos guardados.
-        p.admin-whatsapp-flow-runtime-note Los borradores aún no se ejecutan en el chatbot. No se modificarán conversaciones activas.
+            p.admin-whatsapp-empty No hay flujos guardados.
+        p.admin-whatsapp-flow-runtime-note Un borrador no cambia las respuestas. Al publicarlo, las conversaciones nuevas usarán esa versión.
     article.admin-whatsapp-card(data-chatbot-flow-editor)
-        h2 Selecciona un borrador o crea uno nuevo
-        p Aquí puedes consultar o editar una versión de borrador. Abrir esta sección no ejecuta el flujo.
+        h2 Selecciona un flujo o crea uno nuevo
+        p Aquí puedes consultar una versión o preparar otra. Solo los borradores se pueden publicar.

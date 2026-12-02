@@ -436,7 +436,7 @@ html(lang="es")
                                     dd Estado no verificado
                                 div
                                     dt Chatbot
-                                    dd Estado no disponible
+                                    dd= whatsapp.integrationConfiguration.chatbotEnabled ? "Respuestas automáticas habilitadas" : "Respuestas automáticas deshabilitadas"
                             p No se muestran credenciales y esta vista no modifica la configuración.
                 p.admin-whatsapp-feedback(
                     role="status",
