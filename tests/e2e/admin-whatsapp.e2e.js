@@ -185,6 +185,35 @@ try {
                     json: async () => ({ id: 1, versionId: 22, status: "Published" }),
                 };
             }
+            if (requestUrl.pathname === "/api/admin/whatsapp/templates/check") {
+                return {
+                    ok: true,
+                    json: async () => ({
+                        checkedAt: "2026-12-01T15:00:00.000Z",
+                        message: "Meta devolvió el estado actual de las plantillas configuradas.",
+                        templates: window.whatsappResponse.integrationConfiguration.templates.map(
+                            (template) => ({
+                                ...template,
+                                providerChecked: template.configured,
+                                providerStatus: template.configured
+                                    ? template.eventType === "appointment_confirmation"
+                                        ? "APPROVED"
+                                        : "PENDING"
+                                    : "Unknown",
+                                providerStatusLabel: template.configured
+                                    ? template.eventType === "appointment_confirmation"
+                                        ? "Aprobada"
+                                        : "Pendiente de revisión"
+                                    : "No consultada",
+                                providerCategoryLabel: template.configured
+                                    ? "Utilidad"
+                                    : "No consultada",
+                                language: template.configured ? "es_CO" : null,
+                            }),
+                        ),
+                    }),
+                };
+            }
             if (requestUrl.pathname.endsWith("/conversations/12")) {
                 return {
                     ok: true,
@@ -469,11 +498,34 @@ try {
     if ((await templateRecords.count()) !== 4) {
         throw new Error("The catalog must include all four appointment template types.");
     }
-    if ((await page.getByText("No consultada", { exact: true }).count()) !== 4) {
+    const initialProviderStatuses = page.locator("[data-template-provider-status]");
+    if ((await initialProviderStatuses.count()) !== 4) {
+        throw new Error("Each local template must show its provider status separately.");
+    }
+    if (
+        (await initialProviderStatuses.allTextContents()).some(
+            (status) => status !== "No consultada",
+        )
+    ) {
         throw new Error("Provider approval must remain unknown for all four local templates.");
     }
     if ((await templateRecords.locator("button").count()) !== 0) {
-        throw new Error("The template catalog must remain read-only without provider support.");
+        throw new Error("The template cards must not offer editing or submission actions.");
+    }
+    await page.getByRole("button", { name: "Consultar estado en Meta" }).click();
+    await page
+        .getByText("Meta devolvió el estado actual de las plantillas configuradas.", {
+            exact: true,
+        })
+        .waitFor();
+    if ((await page.getByText("Aprobada", { exact: true }).count()) !== 1) {
+        throw new Error("The live Meta response must be shown for the configured template.");
+    }
+    if ((await page.getByText("Pendiente de revisión", { exact: true }).count()) !== 1) {
+        throw new Error("A pending provider review must not be presented as approved.");
+    }
+    if ((await page.getByText("Configuración completada", { exact: true }).count()) !== 0) {
+        throw new Error("A provider status check must not claim a configuration update.");
     }
     const templateSummaryCounts = page.locator(".admin-whatsapp-count-card strong");
     if ((await templateSummaryCounts.first().textContent()) !== "4") {

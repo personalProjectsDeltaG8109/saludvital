@@ -1158,16 +1158,132 @@ if (whatsappPage) {
         const details = element("dl", "admin-whatsapp-template-details");
         details.append(
             element("dt", "", "Contenido"),
-            element("dd", "", "No disponible en la configuración local"),
+            element("dd", "", "El contenido no se consulta en esta vista"),
             element("dt", "", "Fuente"),
-            element("dd", "", "Configuración de la aplicación"),
+            element("dd", "", "Configuración del servidor"),
             element("dt", "", "Idioma"),
-            element("dd", "", "No informado"),
+            createTemplateDetail("templateLanguage", template.language || "No informado"),
+            element("dt", "", "Categoría en Meta"),
+            createTemplateDetail(
+                "templateProviderCategory",
+                template.providerCategoryLabel || "No consultada",
+            ),
             element("dt", "", "Aprobación en Meta"),
-            element("dd", "", "No consultada"),
+            createTemplateDetail(
+                "templateProviderStatus",
+                template.providerStatusLabel || "No consultada",
+            ),
+            element("dt", "", "Última consulta"),
+            createTemplateDetail(
+                "templateProviderCheckedAt",
+                template.providerCheckedAtLabel || "Todavía no consultada",
+            ),
         );
+        card.dataset.templateEvent = template.eventType;
         card.append(header, details);
         return card;
+    }
+
+    function createTemplateDetail(attributeName, value) {
+        const detail = element("dd", "", value);
+        detail.dataset[attributeName] = "";
+        return detail;
+    }
+
+    function formatTemplateCheckTime(value) {
+        if (!value) return "Todavía no consultada";
+        const date = new Date(value);
+        if (Number.isNaN(date.getTime())) return "Hora no disponible";
+        return new Intl.DateTimeFormat("es-CO", {
+            dateStyle: "medium",
+            timeStyle: "short",
+            timeZone: "America/Bogota",
+        }).format(date);
+    }
+
+    function updateTemplateProviderSummary(templates, checkedAt) {
+        const checkedTemplates = templates.filter((template) => template.providerChecked);
+        const approvedCount = checkedTemplates.filter(
+            (template) => template.providerStatus === "APPROVED",
+        ).length;
+        const value = panel.querySelector("[data-template-provider-summary-value]");
+        const description = panel.querySelector("[data-template-provider-summary-description]");
+
+        if (!value || !description) return;
+        if (checkedTemplates.length === 0) {
+            value.textContent = "Sin plantillas configuradas";
+            description.textContent = "No hay nombres para consultar en Meta";
+            return;
+        }
+
+        value.textContent = "Consulta completada";
+        description.textContent = `${approvedCount} aprobadas de ${checkedTemplates.length} consultadas · ${formatTemplateCheckTime(checkedAt)}`;
+    }
+
+    function renderTemplateProviderResults(result) {
+        const templatesByEvent = new Map(
+            result.templates.map((template) => [template.eventType, template]),
+        );
+
+        panel.querySelectorAll("[data-template-record]").forEach((card) => {
+            const template = templatesByEvent.get(card.dataset.templateEvent);
+            if (!template) return;
+
+            const language = card.querySelector("[data-template-language]");
+            const category = card.querySelector("[data-template-provider-category]");
+            const status = card.querySelector("[data-template-provider-status]");
+            const checkedAt = card.querySelector("[data-template-provider-checked-at]");
+
+            if (language) language.textContent = template.language || "No informada";
+            if (category)
+                category.textContent = template.providerCategoryLabel || "No informada por Meta";
+            if (status) status.textContent = template.providerStatusLabel || "No consultada";
+            if (checkedAt)
+                checkedAt.textContent = template.providerChecked
+                    ? formatTemplateCheckTime(result.checkedAt)
+                    : "No aplica: plantilla sin configurar";
+        });
+
+        updateTemplateProviderSummary(result.templates, result.checkedAt);
+    }
+
+    async function checkMetaTemplateStatuses(button) {
+        const feedback = panel.querySelector("[data-template-provider-feedback]");
+        const summary = panel.querySelector("[data-template-provider-summary-value]");
+        button.disabled = true;
+        if (feedback) {
+            feedback.textContent = "Consultando los estados actuales en Meta…";
+            feedback.classList.remove("is-error");
+            feedback.setAttribute("role", "status");
+        }
+        if (summary) summary.textContent = "Consultando…";
+
+        try {
+            const response = await fetch("/api/admin/whatsapp/templates/check", {
+                method: "POST",
+                credentials: "same-origin",
+                headers: { Accept: "application/json" },
+                cache: "no-store",
+            });
+            const result = await response.json().catch(() => ({}));
+            if (!response.ok)
+                throw new Error(
+                    result.message || "No fue posible consultar las plantillas en Meta.",
+                );
+
+            renderTemplateProviderResults(result);
+            if (feedback) feedback.textContent = result.message;
+        } catch (error) {
+            if (summary) summary.textContent = "Consulta fallida";
+            if (feedback) {
+                feedback.textContent =
+                    error.message || "No fue posible consultar las plantillas en Meta.";
+                feedback.classList.add("is-error");
+                feedback.setAttribute("role", "alert");
+            }
+        } finally {
+            button.disabled = false;
+        }
     }
 
     function filterTemplateCards() {
@@ -1232,7 +1348,25 @@ if (whatsappPage) {
             element("h2", "", "Plantillas de mensajes"),
             element("p", "", "Configuraciones locales para las notificaciones compatibles."),
         );
-        heading.append(title);
+        const checkButton = element(
+            "button",
+            "admin-whatsapp-request-submit",
+            "Consultar estado en Meta",
+        );
+        checkButton.type = "button";
+        checkButton.dataset.templateProviderCheck = "";
+        checkButton.setAttribute("aria-describedby", "admin-whatsapp-template-check-feedback");
+        heading.append(title, checkButton);
+
+        const providerFeedback = element(
+            "p",
+            "admin-whatsapp-feedback",
+            "La consulta es de solo lectura y no envía mensajes ni modifica plantillas.",
+        );
+        providerFeedback.id = "admin-whatsapp-template-check-feedback";
+        providerFeedback.dataset.templateProviderFeedback = "";
+        providerFeedback.setAttribute("role", "status");
+        providerFeedback.setAttribute("aria-live", "polite");
 
         const filters = element("div", "admin-whatsapp-template-filters");
         const searchLabel = element("label", "admin-whatsapp-request-control");
@@ -1277,7 +1411,7 @@ if (whatsappPage) {
             "admin-whatsapp-template-limitation",
             "La aplicación guarda los nombres de plantilla en la configuración de despliegue. El contenido, idioma y aprobación del proveedor no están disponibles aquí; esta vista no crea ni modifica plantillas.",
         );
-        section.append(heading, filters, list, emptyState, limitation);
+        section.append(heading, providerFeedback, filters, list, emptyState, limitation);
         content.append(summary, section);
         panel.append(content);
         filterTemplateCards();
@@ -1752,6 +1886,11 @@ if (whatsappPage) {
     }
 
     panel.addEventListener("click", (event) => {
+        const templateCheckButton = event.target.closest("[data-template-provider-check]");
+        if (templateCheckButton) {
+            checkMetaTemplateStatuses(templateCheckButton);
+            return;
+        }
         const createFlow = event.target.closest("[data-chatbot-new-flow]");
         if (createFlow) {
             selectedFlowId = null;
