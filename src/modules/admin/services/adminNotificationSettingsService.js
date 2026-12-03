@@ -24,7 +24,7 @@ const CHANNEL_CONFIGURATION = [
         configuredDetails: [
             ["META_WHATSAPP_ACCESS_TOKEN", "Credenciales de acceso"],
             ["META_WHATSAPP_PHONE_NUMBER_ID", "Número emisor configurado"],
-            ["META_WHATSAPP_BUSINESS_ACCOUNT_ID", "WABA ID opcional (metadato)"],
+            ["META_WHATSAPP_BUSINESS_ACCOUNT_ID", "WABA ID para consultar plantillas"],
             ["META_WHATSAPP_API_VERSION", "Versión de API"],
             ["META_WHATSAPP_TEMPLATE_LANGUAGE", "Idioma de plantillas"],
             ["META_WHATSAPP_CONFIRMATION_TEMPLATE_NAME", "Plantilla de confirmación"],

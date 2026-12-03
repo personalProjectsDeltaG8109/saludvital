@@ -24,13 +24,23 @@
             span.admin-whatsapp-stat-icon.is-neutral(aria-hidden="true") ◉
             div
                 span Estado del proveedor
-                strong No consultado
-                small La integración no verifica aprobación
+                strong(data-template-provider-summary-value) No consultado
+                small(data-template-provider-summary-description) Consulta el estado real en Meta
     section.admin-whatsapp-card.admin-whatsapp-template-list
         header.admin-whatsapp-card-heading
             div
                 h2 Plantillas de mensajes
                 p Configuraciones locales para las notificaciones compatibles.
+            button.admin-whatsapp-request-submit(
+                type="button",
+                data-template-provider-check,
+                aria-describedby="admin-whatsapp-template-check-feedback"
+            ) Consultar estado en Meta
+        p#admin-whatsapp-template-check-feedback.admin-whatsapp-feedback(
+            role="status",
+            aria-live="polite",
+            data-template-provider-feedback
+        ) La consulta es de solo lectura y no envía mensajes ni modifica plantillas.
         .admin-whatsapp-template-filters
             label.admin-whatsapp-request-control
                 span Buscar por nombre o propósito
@@ -53,6 +63,7 @@
             each template in templates
                 article.admin-whatsapp-card.admin-whatsapp-template-card(
                     data-template-record,
+                    data-template-event=template.eventType,
                     data-template-search=(template.name + " " + template.purpose).toLocaleLowerCase("es-CO"),
                     data-template-configuration=template.configured ? "configured" : "missing"
                 )
@@ -65,14 +76,18 @@
                         )= template.configured ? "Nombre configurado" : "Sin configurar"
                     dl.admin-whatsapp-template-details
                         dt Contenido
-                        dd No disponible en la configuración local
+                        dd No consultado
                         dt Fuente
-                        dd Configuración de la aplicación
+                        dd Configuración del servidor
                         dt Idioma
-                        dd No informado
+                        dd(data-template-language)= template.language || "No informado"
+                        dt Categoría en Meta
+                        dd(data-template-provider-category)= template.providerCategoryLabel || "No consultada"
                         dt Aprobación en Meta
-                        dd No consultada
+                        dd(data-template-provider-status)= template.providerStatusLabel || "No consultada"
+                        dt Última consulta
+                        dd(data-template-provider-checked-at)= template.providerCheckedAtLabel || "Todavía no consultada"
         p.admin-whatsapp-empty(data-template-empty, hidden=templates.length > 0)
             | No hay plantillas que coincidan con la búsqueda.
         p.admin-whatsapp-template-limitation
-            | La aplicación guarda los nombres de plantilla en la configuración de despliegue. El contenido, idioma y aprobación del proveedor no están disponibles aquí; esta vista no crea ni modifica plantillas.
+            | Los nombres e idioma configurados se leen del servidor. La aprobación y categoría se consultan en Meta cuando lo solicitas; el contenido no se consulta y esta vista no crea ni modifica plantillas.
