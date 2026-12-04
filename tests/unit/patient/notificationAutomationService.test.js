@@ -52,7 +52,8 @@ describe("appointment notification automation", () => {
         });
         Patient.findByPk.mockResolvedValue({
             id: 12,
-            phone: "+573001111111",
+            phone: "+573002222222",
+            phone_verified_at: new Date("2026-10-01T12:00:00.000Z"),
             notification_phone: "+573002222222",
             notification_whatsapp_phone: "+573003333333",
             notification_email: "notificaciones@example.com",
@@ -129,6 +130,44 @@ describe("appointment notification automation", () => {
         });
 
         expect(rows.map(({ channel }) => channel)).toEqual(["SMS"]);
+    });
+
+    test("does not queue SMS for a profile phone that has not been verified", async () => {
+        Patient.findByPk.mockResolvedValueOnce({
+            id: 12,
+            phone: "+573002222222",
+            phone_verified_at: null,
+            notification_phone: "+573002222222",
+            notification_email: "notificaciones@example.com",
+            user: { email: "login@example.com" },
+        });
+
+        const rows = await enqueueAppointmentNotifications({
+            appointmentId: 99,
+            eventType: "appointment_reminder",
+            transaction,
+        });
+
+        expect(rows.map(({ channel }) => channel)).toEqual(["Email"]);
+    });
+
+    test("does not queue SMS to a destination different from the verified profile phone", async () => {
+        Patient.findByPk.mockResolvedValueOnce({
+            id: 12,
+            phone: "+573001111111",
+            phone_verified_at: new Date("2026-10-01T12:00:00.000Z"),
+            notification_phone: "+573002222222",
+            notification_email: "notificaciones@example.com",
+            user: { email: "login@example.com" },
+        });
+
+        const rows = await enqueueAppointmentNotifications({
+            appointmentId: 99,
+            eventType: "appointment_reminder",
+            transaction,
+        });
+
+        expect(rows.map(({ channel }) => channel)).toEqual(["Email"]);
     });
 
     test("does not enqueue duplicate appointment confirmations", async () => {

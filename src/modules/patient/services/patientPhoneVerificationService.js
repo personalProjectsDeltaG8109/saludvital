@@ -4,6 +4,7 @@ import database from "../../../../config/database.js";
 import { Patient } from "../../../models/associations.js";
 import PatientPhoneVerification from "../../../models/PatientPhoneVerification.js";
 import { sendSms } from "./smsService.js";
+import { normalizeColombianMobile } from "./phoneNumberUtils.js";
 
 const VERIFICATION_TTL_MS = 5 * 60 * 1000;
 const SEND_COOLDOWN_MS = 60 * 1000;
@@ -22,15 +23,6 @@ function getVerificationSecret() {
         throw phoneVerificationError("La verificación del celular no está disponible.", 503);
     }
     return secret;
-}
-
-function getColombianPhone(value) {
-    if (typeof value !== "string") return null;
-    const rawDigits = value.replaceAll(/\D/g, "");
-    const digits =
-        rawDigits.length === 12 && rawDigits.startsWith("57") ? rawDigits.slice(2) : rawDigits;
-    if (!/^3\d{9}$/.test(digits)) return null;
-    return `+57${digits}`;
 }
 
 function createCodeHash(code) {
@@ -56,7 +48,7 @@ export async function requestPatientPhoneVerification(userId) {
         if (!patient) throw phoneVerificationError("No encontramos el perfil del paciente.", 404);
         if (patient.phone_verified_at) return { alreadyVerified: true };
 
-        const phone = getColombianPhone(patient.phone);
+        const phone = normalizeColombianMobile(patient.phone);
         if (!phone) {
             throw phoneVerificationError(
                 "Actualiza tu celular con un número móvil colombiano válido antes de verificarlo.",
@@ -189,7 +181,7 @@ export async function verifyPatientPhone(userId, submittedCode) {
             };
         }
 
-        const currentPhone = getColombianPhone(patient.phone);
+        const currentPhone = normalizeColombianMobile(patient.phone);
         const matches = /^\d{6}$/.test(code) && hashMatches(code, challenge.code_hash);
         if (!matches || currentPhone !== challenge.phone) {
             const attemptCount = challenge.attempt_count + 1;

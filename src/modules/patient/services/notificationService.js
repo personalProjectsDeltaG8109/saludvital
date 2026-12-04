@@ -10,6 +10,10 @@ import {
     Specialities,
 } from "../../../models/associations.js";
 import { getEnabledChannelStates, notificationChannels } from "./notificationChannelRules.js";
+import {
+    isSmsNotificationDestinationVerified,
+    normalizeColombianMobile,
+} from "./phoneNumberUtils.js";
 export { notificationChannels };
 
 // Appointment event switches are fixed; patients choose only the delivery channels.
@@ -309,6 +313,7 @@ export async function getPatientNotificationSettings(userId) {
             "first_name",
             "last_name",
             "phone",
+            "phone_verified_at",
             "notification_phone",
             "notification_whatsapp_phone",
             "notification_email",
@@ -331,6 +336,8 @@ export async function getPatientNotificationSettings(userId) {
     ]);
 
     const channelStates = getEnabledChannelStates(storedPreferences);
+    const smsDestinationVerified = isSmsNotificationDestinationVerified(patient);
+    if (!smsDestinationVerified) channelStates.SMS = false;
     const preferences = notificationChannels.flatMap((channel) => {
         const isEnabled = channelStates[channel];
 
@@ -349,6 +356,10 @@ export async function getPatientNotificationSettings(userId) {
                 patient.notification_whatsapp_phone || patient.notification_phone || patient.phone,
             email: patient.notification_email || patient.user.email,
         },
+        smsDestinationVerified,
+        smsVerificationPhone: patient.phone_verified_at
+            ? normalizeColombianMobile(patient.phone) || ""
+            : "",
         preferences,
         history,
     };
@@ -363,7 +374,10 @@ export async function updatePatientNotificationPreferences(userId, updates, cont
         throw error;
     }
 
-    const patient = await Patient.findOne({ where: { user_id: userId }, attributes: ["id"] });
+    const patient = await Patient.findOne({
+        where: { user_id: userId },
+        attributes: ["id", "phone", "phone_verified_at", "notification_phone"],
+    });
     if (!patient) {
         const error = new Error("No se encontró el perfil del paciente.");
         error.status = 404;
@@ -403,6 +417,19 @@ export async function updatePatientNotificationPreferences(userId, updates, cont
         throw error;
     }
 
+    const smsEnabled = channelStates.get("SMS");
+    const smsDestinationVerified = isSmsNotificationDestinationVerified(
+        patient,
+        notificationContacts.smsPhone,
+    );
+    if (smsEnabled && !smsDestinationVerified) {
+        const error = new Error(
+            "Antes de activar SMS, verifica el celular de tu perfil y usa ese mismo número para recibir notificaciones.",
+        );
+        error.status = 400;
+        throw error;
+    }
+
     if (![...channelStates.values()].some(Boolean)) {
         const error = new Error(
             "Mantén al menos un canal activo para recibir avisos sobre tus citas.",
@@ -435,7 +462,7 @@ export async function updatePatientNotificationPreferences(userId, updates, cont
         }
     });
 
-    return { preferences: updates, notificationContacts };
+    return { preferences: updates, notificationContacts, smsDestinationVerified };
 }
 
 export async function getPatientUnreadNotificationCount(userId) {
@@ -445,11 +472,18 @@ export async function getPatientUnreadNotificationCount(userId) {
 }
 
 export async function getPatientChannelStates(patientId) {
-    const storedPreferences = await NotificationPreference.findAll({
-        where: { patient_id: patientId },
-        attributes: ["channel", "is_enabled"],
-    });
-    return getEnabledChannelStates(storedPreferences);
+    const [storedPreferences, patient] = await Promise.all([
+        NotificationPreference.findAll({
+            where: { patient_id: patientId },
+            attributes: ["channel", "is_enabled"],
+        }),
+        Patient.findByPk(patientId, {
+            attributes: ["phone", "phone_verified_at", "notification_phone"],
+        }),
+    ]);
+    const channelStates = getEnabledChannelStates(storedPreferences);
+    if (!isSmsNotificationDestinationVerified(patient)) channelStates.SMS = false;
+    return channelStates;
 }
 
 export async function updatePatientNotificationChannel(userId, channel, isEnabled) {
@@ -459,10 +493,21 @@ export async function updatePatientNotificationChannel(userId, channel, isEnable
         throw error;
     }
 
-    const patient = await Patient.findOne({ where: { user_id: userId }, attributes: ["id"] });
+    const patient = await Patient.findOne({
+        where: { user_id: userId },
+        attributes: ["id", "phone", "phone_verified_at", "notification_phone"],
+    });
     if (!patient) {
         const error = new Error("No se encontró el perfil del paciente.");
         error.status = 404;
+        throw error;
+    }
+
+    if (channel === "SMS" && isEnabled && !isSmsNotificationDestinationVerified(patient)) {
+        const error = new Error(
+            "Antes de activar SMS, verifica el celular de tu perfil y usa ese mismo número para recibir notificaciones.",
+        );
+        error.status = 400;
         throw error;
     }
 
@@ -471,6 +516,7 @@ export async function updatePatientNotificationChannel(userId, channel, isEnable
         attributes: ["channel", "event_type", "is_enabled"],
     });
     const channelStates = getEnabledChannelStates(storedPreferences);
+    if (!isSmsNotificationDestinationVerified(patient)) channelStates.SMS = false;
     channelStates[channel] = isEnabled;
 
     if (!Object.values(channelStates).some(Boolean)) {

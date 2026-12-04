@@ -4,6 +4,11 @@
 
     const channelToggles = [...settings.querySelectorAll("[data-notification-channel-toggle]")];
     const contactInputs = [...settings.querySelectorAll("[data-notification-contact]")];
+    const smsPhoneInput = contactInputs.find(
+        (input) => input.dataset.notificationContact === "smsPhone",
+    );
+    const smsVerificationStatus = settings.querySelector("[data-sms-verification-status]");
+    const verifiedSmsPhone = normalizePhone(settings.dataset.verifiedSmsPhone || "");
     const saveButton = settings.querySelector("[data-notification-save]");
     const cancelButton = settings.querySelector("[data-notification-cancel]");
     const saveStatus = settings.querySelector("[data-notification-save-status]");
@@ -32,6 +37,31 @@
     let savedPreferences = structuredClone(preferences);
     let savedContacts = getContacts();
     let isSaving = false;
+
+    function normalizePhone(value) {
+        const digits = String(value || "").replaceAll(/\D/g, "");
+        const nationalNumber =
+            digits.length === 12 && digits.startsWith("57") ? digits.slice(2) : digits;
+        if (!/^3\d{9}$/.test(nationalNumber)) return null;
+        return `+57${nationalNumber}`;
+    }
+
+    function isSmsDestinationVerified() {
+        return Boolean(
+            verifiedSmsPhone &&
+            smsPhoneInput &&
+            normalizePhone(smsPhoneInput.value) === verifiedSmsPhone,
+        );
+    }
+
+    function renderSmsVerificationStatus() {
+        if (!smsVerificationStatus) return;
+        smsVerificationStatus.textContent = !verifiedSmsPhone
+            ? "Antes de activar notificaciones por SMS, verifica tu celular en tu perfil."
+            : isSmsDestinationVerified()
+              ? "Este número coincide con el celular verificado de tu perfil."
+              : "Para activar SMS, usa el mismo número verificado que tienes en tu perfil.";
+    }
 
     function getContacts() {
         return Object.fromEntries(
@@ -71,8 +101,9 @@
             toggle.checked = preferences.some(
                 (preference) => preference.channel === channel && preference.isEnabled,
             );
-            toggle.disabled = isSaving;
+            toggle.disabled = isSaving || (channel === "SMS" && !isSmsDestinationVerified());
         });
+        renderSmsVerificationStatus();
         contactInputs.forEach((input) => {
             input.disabled = isSaving;
         });
@@ -177,6 +208,15 @@
 
     contactInputs.forEach((input) => {
         input.addEventListener("input", () => {
+            if (
+                input === smsPhoneInput &&
+                !isSmsDestinationVerified() &&
+                preferences.some(
+                    (preference) => preference.channel === "SMS" && preference.isEnabled,
+                )
+            ) {
+                setChannelPreference("SMS", false);
+            }
             saveStatus.textContent = "Tienes cambios sin guardar.";
             saveStatus.classList.remove("is-error");
             render();

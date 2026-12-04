@@ -308,6 +308,29 @@
     opacity: 0.65;
 }
 
+.notifications-sms-verification {
+    margin-top: 5px;
+}
+.notifications-sms-verification p {
+    margin: 0;
+    color: #8a5a12;
+    font-size: 10px;
+    line-height: 1.4;
+}
+.notifications-sms-verification a {
+    display: inline-block;
+    margin-top: 3px;
+    color: #087b69;
+    font-size: 10px;
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+.notifications-sms-verification a:focus-visible {
+    outline: 3px solid #13b8b055;
+    outline-offset: 2px;
+}
+
 .notifications-switch {
     width: 42px;
     height: 24px;
