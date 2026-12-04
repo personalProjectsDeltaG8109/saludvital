@@ -1037,11 +1037,6 @@
     transform: translateX(-50%);
 }
 
-
-
-
-
-
 @media (min-width: 641px) and (max-width: 1199px) {
     .login-panel {
         padding: 0 24px 32px;
@@ -1284,7 +1279,6 @@
     .login-mobile-hero {
         display: none;
     }
-
 
     .login-form-logo {
         display: block;
@@ -2196,7 +2190,6 @@
         display: none;
     }
 }
-
 
 /* Keep the long registration form on the login background without moving its desktop branding. */
 .registration-page {
