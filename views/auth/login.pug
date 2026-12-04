@@ -17,32 +17,20 @@ html(lang="es")
             section.login-panel(aria-labelledby="login-title")
                 include ./partials/login-mobile
                 include ./partials/login-form
-                if whatsappContactUrl
-                    a.login-mobile-whatsapp(
-                        href=whatsappContactUrl,
-                        target="_blank",
-                        rel="noopener noreferrer"
-                    )
-                        img(src="/brand/whatsapp-svgrepo-com.svg", alt="", width="40", height="40")
-                        span
-                            strong ¿Prefieres agendar por WhatsApp?
-                            small Solicita tu cita médica de manera fácil desde nuestro canal oficial.
-                        span.login-mobile-whatsapp-action Solicitar cita →
 
         include ./partials/footer/public-footer
 
         if whatsappContactUrl
             aside.whatsapp-widget(aria-label="Contacto por WhatsApp")
                 .whatsapp-message
-                    p.whatsapp-message-title ¿Gestiona tus citas aquí?
-                    p Pide tus citas médicas y consulta tus próximas citas.
-                    p.whatsapp-message-help ¿Necesitas ayuda? Escríbenos por WhatsApp.
+                    p.whatsapp-message-title ¿Prefieres agendar por WhatsApp?
+                    p.whatsapp-message-help Solicita tu cita de manera fácil por nuestro canal oficial.
                 a.whatsapp-float(
                     href=whatsappContactUrl,
                     target="_blank",
                     rel="noopener noreferrer",
-                    aria-label="Contactar a SaludVital por WhatsApp",
-                    title="Escríbenos por WhatsApp"
+                    aria-label="Solicitar cita médica por WhatsApp",
+                    title="Solicitar cita por WhatsApp"
                 )
                     img(
                         src="/brand/whatsapp-svgrepo-com.svg",
