@@ -429,6 +429,7 @@ try {
             const mobileLayout = await loginPage.evaluate(() => {
                 const brand = document.querySelector(".login-mobile-hero").getBoundingClientRect();
                 const form = document.querySelector(".login-form-wrap").getBoundingClientRect();
+                const whatsappWidget = document.querySelector(".whatsapp-widget");
 
                 return {
                     brandBottom: brand.bottom,
@@ -438,7 +439,13 @@ try {
                     visibleBrandCount: [...document.querySelectorAll(".login-brand-logo")].filter(
                         (logo) => logo.getClientRects().length > 0,
                     ).length,
-                    mobileWhatsAppCount: document.querySelectorAll(".login-mobile-whatsapp").length,
+                    mobileWhatsAppCount: document.querySelectorAll(".whatsapp-widget").length,
+                    mobileWhatsAppDisplay: whatsappWidget
+                        ? getComputedStyle(whatsappWidget).display
+                        : "missing",
+                    mobileWhatsAppPosition: whatsappWidget
+                        ? getComputedStyle(whatsappWidget).position
+                        : "missing",
                     desktopWhatsAppCount:
                         document.querySelectorAll(".login-whatsapp-banner").length,
                 };
@@ -449,6 +456,8 @@ try {
                 mobileLayout.formWidth < mobileLayout.viewportWidth * 0.78 ||
                 mobileLayout.visibleBrandCount !== 1 ||
                 mobileLayout.mobileWhatsAppCount !== 1 ||
+                mobileLayout.mobileWhatsAppDisplay === "none" ||
+                mobileLayout.mobileWhatsAppPosition !== "fixed" ||
                 mobileLayout.desktopWhatsAppCount !== 1
             ) {
                 throw new Error(
