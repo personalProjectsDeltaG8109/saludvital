@@ -1,6 +1,11 @@
 import database from "../../../../config/database.js";
 import EmergencyContact from "../../../models/EmergencyContact.js";
-import { Appointment, Patient, User } from "../../../models/associations.js";
+import {
+    Appointment,
+    Patient,
+    PatientPhoneVerification,
+    User,
+} from "../../../models/associations.js";
 import { isEmailUnavailable, requestEmailChange } from "../../auth/services/emailChangeService.js";
 import { resolveLocation } from "../../../shared/services/colombiaLocationService.js";
 
@@ -141,6 +146,7 @@ export async function getPatientProfile(userId) {
             "first_name",
             "last_name",
             "phone",
+            "phone_verified_at",
             "date_of_birth",
             "document_type",
             "document_number",
@@ -213,6 +219,7 @@ export async function updatePatientProfile(userId, payload) {
             const emailChanged =
                 input.personal.email !== user.email.toLowerCase() &&
                 input.personal.email !== user.pending_email;
+            const phoneChanged = input.personal.phone !== patient.phone;
             if (emailChanged) {
                 if (await isEmailUnavailable(input.personal.email, user.id, transaction)) {
                     throw profileError("Ese correo electrónico ya está registrado.", 409);
@@ -221,6 +228,20 @@ export async function updatePatientProfile(userId, payload) {
 
             const patientDetails = { ...input.personal };
             delete patientDetails.email;
+            if (phoneChanged) {
+                patientDetails.phone_verified_at = null;
+                await PatientPhoneVerification.update(
+                    { invalidated_at: new Date() },
+                    {
+                        where: {
+                            patient_id: patient.id,
+                            verified_at: null,
+                            invalidated_at: null,
+                        },
+                        transaction,
+                    },
+                );
+            }
             await patient.update({ ...patientDetails, ...input.medical }, { transaction });
 
             if (emailChanged) {
@@ -252,6 +273,7 @@ export async function updatePatientProfile(userId, payload) {
 
             return {
                 emailChanged,
+                phoneChanged,
                 email: user.email,
                 pendingEmail: user.pending_email,
             };

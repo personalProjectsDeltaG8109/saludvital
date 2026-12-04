@@ -246,6 +246,43 @@ html(lang="es")
                                                 div
                                                     dt Departamento y municipio
                                                     dd= patient.municipality + ", " + patient.department
+                                            section.profile-phone-verification(
+                                                aria-labelledby="phone-verification-title",
+                                                data-phone-verification
+                                            )
+                                                h3#phone-verification-title Seguridad del celular
+                                                if patient.phone_verified_at
+                                                    p(role="status") Este celular está verificado.
+                                                else
+                                                    p(role="status") Verifica el número registrado para poder recibir códigos de seguridad por SMS.
+                                                    button.profile-phone-verification-request(
+                                                        type="button",
+                                                        data-request-phone-verification
+                                                    ) Enviar código por SMS
+                                                    form.profile-phone-verification-form(
+                                                        hidden,
+                                                        data-phone-verification-form
+                                                    )
+                                                        label
+                                                            span Código de 6 dígitos
+                                                            input(
+                                                                type="text",
+                                                                name="code",
+                                                                inputmode="numeric",
+                                                                autocomplete="one-time-code",
+                                                                pattern="[0-9]{6}",
+                                                                minlength="6",
+                                                                maxlength="6",
+                                                                required
+                                                            )
+                                                        button.profile-phone-verification-submit(
+                                                            type="submit"
+                                                        ) Verificar celular
+                                                p.profile-phone-verification-feedback(
+                                                    role="status",
+                                                    aria-live="polite",
+                                                    data-phone-verification-feedback
+                                                )
                                         form.profile-edit-form(
                                             hidden,
                                             data-profile-form="personal"

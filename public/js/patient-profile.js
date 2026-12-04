@@ -100,6 +100,59 @@
         });
     });
 
+    const requestPhoneCode = page.querySelector("[data-request-phone-verification]");
+    const phoneVerificationForm = page.querySelector("[data-phone-verification-form]");
+    const phoneVerificationFeedback = page.querySelector("[data-phone-verification-feedback]");
+
+    requestPhoneCode?.addEventListener("click", async () => {
+        requestPhoneCode.disabled = true;
+        if (phoneVerificationFeedback)
+            phoneVerificationFeedback.textContent = "Solicitando código…";
+        try {
+            const response = await fetch("/api/patient/profile/phone-verification/request", {
+                method: "POST",
+                headers: { Accept: "application/json" },
+                credentials: "same-origin",
+            });
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.message || "No se pudo solicitar el código.");
+            if (phoneVerificationFeedback) phoneVerificationFeedback.textContent = result.message;
+            if (result.alreadyVerified) {
+                window.setTimeout(() => window.location.reload(), 800);
+                return;
+            }
+            phoneVerificationForm.hidden = false;
+            phoneVerificationForm.querySelector('[name="code"]').focus();
+        } catch (error) {
+            if (phoneVerificationFeedback) phoneVerificationFeedback.textContent = error.message;
+            requestPhoneCode.disabled = false;
+        }
+    });
+
+    phoneVerificationForm?.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        if (!phoneVerificationForm.reportValidity()) return;
+        const button = phoneVerificationForm.querySelector('[type="submit"]');
+        button.disabled = true;
+        if (phoneVerificationFeedback)
+            phoneVerificationFeedback.textContent = "Verificando código…";
+        try {
+            const response = await fetch("/api/patient/profile/phone-verification/verify", {
+                method: "POST",
+                headers: { "Content-Type": "application/json", Accept: "application/json" },
+                credentials: "same-origin",
+                body: JSON.stringify({ code: new FormData(phoneVerificationForm).get("code") }),
+            });
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.message || "No se pudo verificar el celular.");
+            if (phoneVerificationFeedback) phoneVerificationFeedback.textContent = result.message;
+            window.setTimeout(() => window.location.reload(), 800);
+        } catch (error) {
+            if (phoneVerificationFeedback) phoneVerificationFeedback.textContent = error.message;
+            button.disabled = false;
+        }
+    });
+
     const photoInput = page.querySelector("[data-profile-photo]");
     const deleteDialog = page.querySelector("[data-delete-dialog]");
     const photoDialog = page.querySelector("[data-profile-image-dialog]");

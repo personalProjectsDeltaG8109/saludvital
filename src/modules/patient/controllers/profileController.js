@@ -1,5 +1,9 @@
 import { updatePatientProfile } from "../services/profileService.js";
 import {
+    requestPatientPhoneVerification,
+    verifyPatientPhone,
+} from "../services/patientPhoneVerificationService.js";
+import {
     deactivatePatientAccount,
     deletePatientProfilePhoto,
     updatePatientProfilePhoto,
@@ -12,8 +16,43 @@ export async function savePatientProfile(req, res, next) {
             success: true,
             message: result.emailChanged
                 ? "Tu perfil se actualizó. Tu correo actual sigue activo; revisa el nuevo correo para confirmar el cambio."
-                : "Tu perfil se actualizó correctamente.",
+                : result.phoneChanged
+                  ? "Tu perfil se actualizó. Verifica el nuevo celular para usarlo como canal de seguridad."
+                  : "Tu perfil se actualizó correctamente.",
             data: result,
+        });
+    } catch (error) {
+        if (error.status) {
+            return res.status(error.status).json({ success: false, message: error.message });
+        }
+        return next(error);
+    }
+}
+
+export async function requestPatientPhoneVerificationCode(req, res, next) {
+    try {
+        const result = await requestPatientPhoneVerification(req.auth.userId);
+        return res.status(result.alreadyVerified ? 200 : 202).json({
+            success: true,
+            alreadyVerified: result.alreadyVerified,
+            message: result.alreadyVerified
+                ? "Tu celular ya está verificado."
+                : "Solicitamos el código por SMS. Puede tardar unos minutos en llegar.",
+        });
+    } catch (error) {
+        if (error.status) {
+            return res.status(error.status).json({ success: false, message: error.message });
+        }
+        return next(error);
+    }
+}
+
+export async function verifyPatientPhoneCode(req, res, next) {
+    try {
+        await verifyPatientPhone(req.auth.userId, req.body?.code);
+        return res.status(200).json({
+            success: true,
+            message: "Tu celular quedó verificado y ya se puede usar para proteger tu cuenta.",
         });
     } catch (error) {
         if (error.status) {

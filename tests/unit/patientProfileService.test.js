@@ -13,6 +13,7 @@ jest.unstable_mockModule("../../src/models/EmergencyContact.js", () => ({
 jest.unstable_mockModule("../../src/models/associations.js", () => ({
     Appointment: { count: jest.fn() },
     Patient: { findOne: jest.fn() },
+    PatientPhoneVerification: { update: jest.fn() },
     User: { findByPk: jest.fn() },
 }));
 jest.unstable_mockModule("../../src/modules/auth/services/emailChangeService.js", () => ({
@@ -24,7 +25,8 @@ jest.unstable_mockModule("../../src/shared/services/colombiaLocationService.js",
 }));
 
 const EmergencyContact = (await import("../../src/models/EmergencyContact.js")).default;
-const { Appointment, Patient, User } = await import("../../src/models/associations.js");
+const { Appointment, Patient, PatientPhoneVerification, User } =
+    await import("../../src/models/associations.js");
 const { isEmailUnavailable, requestEmailChange } =
     await import("../../src/modules/auth/services/emailChangeService.js");
 const { getPatientProfile, updatePatientProfile } =
@@ -50,6 +52,7 @@ describe("patient profile email changes", () => {
         });
         EmergencyContact.findOne.mockResolvedValue(null);
         Appointment.count.mockResolvedValue(0);
+        PatientPhoneVerification.update.mockResolvedValue([1]);
     });
 
     test("keeps the current verified email while requesting confirmation of its replacement", async () => {
@@ -85,9 +88,21 @@ describe("patient profile email changes", () => {
         expect(user.email).toBe("current@example.com");
         expect(result).toEqual({
             emailChanged: true,
+            phoneChanged: true,
             email: "current@example.com",
             pendingEmail: "replacement@example.com",
         });
+        expect(PatientPhoneVerification.update).toHaveBeenCalledWith(
+            { invalidated_at: expect.any(Date) },
+            expect.objectContaining({
+                where: {
+                    patient_id: 18,
+                    verified_at: null,
+                    invalidated_at: null,
+                },
+                transaction,
+            }),
+        );
     });
 });
 

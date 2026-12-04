@@ -30,6 +30,12 @@ const mockAppointmentService = {
     getUpcomingConfirmedAppointmentsForWhatsApp: jest.fn(),
 };
 const mockSendEmail = { sendWhatsAppIdentityCode: jest.fn() };
+const mockSendSms = { sendSms: jest.fn() };
+const mockIdentityVerification = {
+    issueWhatsAppIdentityCode: jest.fn(),
+    verifyWhatsAppIdentityCode: jest.fn(),
+    invalidateWhatsAppIdentityCode: jest.fn(),
+};
 const mockSendWhatsApp = { sendWhatsAppReply: jest.fn() };
 
 jest.unstable_mockModule("sequelize", () => ({ Op: { gt: gte, gte, ne: Symbol("ne") } }));
@@ -47,6 +53,11 @@ jest.unstable_mockModule(
     "../../src/modules/patient/services/resendEmailService.js",
     () => mockSendEmail,
 );
+jest.unstable_mockModule(
+    "../../src/modules/patient/services/whatsappIdentityVerificationService.js",
+    () => mockIdentityVerification,
+);
+jest.unstable_mockModule("../../src/modules/patient/services/smsService.js", () => mockSendSms);
 jest.unstable_mockModule("../../src/modules/patient/services/whatsappService.js", () => ({
     MAX_WHATSAPP_TEXT_LENGTH: 1024,
     ...mockSendWhatsApp,
@@ -68,6 +79,20 @@ function createConversation(state, patientId = 12) {
         update: jest.fn(async (values) => Object.assign(conversation, values)),
     };
     return conversation;
+}
+
+function createIdentityPatient(overrides = {}) {
+    return {
+        id: 12,
+        phone: "3114263668",
+        notification_phone: null,
+        user: {
+            id: 42,
+            email: "paciente@saludvital.co",
+            email_verified_at: new Date(),
+        },
+        ...overrides,
+    };
 }
 
 function createWebhook(message) {
@@ -130,6 +155,10 @@ describe("WhatsApp chatbot appointment safeguards", () => {
         process.env.META_WHATSAPP_API_VERSION = "v99.0";
         process.env.NODE_ENV = "test";
         process.env.WHATSAPP_CHATBOT_ENABLED = "true";
+        process.env.WHATSAPP_VERIFICATION_SECRET = "test-whatsapp-verification-secret";
+        process.env.RESEND_API_KEY = "test-resend-api-key";
+        process.env.RESEND_FROM_EMAIL = "notificaciones@saludvital.co";
+        process.env.INALAMBRIA_API_KEY = "test-inalambria-api-key";
         mockSendWhatsApp.sendWhatsAppReply.mockResolvedValue({
             id: "outbound-id",
             status: "accepted",
@@ -152,6 +181,20 @@ describe("WhatsApp chatbot appointment safeguards", () => {
             update: jest.fn().mockResolvedValue(undefined),
         });
         mockModels.Patient.findAll.mockResolvedValue([]);
+        mockModels.WhatsAppVerification.findOne.mockResolvedValue(null);
+        mockModels.WhatsAppVerification.create.mockResolvedValue({
+            update: jest.fn().mockResolvedValue(undefined),
+        });
+        mockSendEmail.sendWhatsAppIdentityCode.mockResolvedValue({ id: "email-id" });
+        mockSendSms.sendSms.mockResolvedValue({ id: "sms-id" });
+        mockIdentityVerification.issueWhatsAppIdentityCode.mockResolvedValue({
+            status: "sent",
+            challengeId: 19,
+        });
+        mockIdentityVerification.verifyWhatsAppIdentityCode.mockResolvedValue({
+            status: "expired",
+        });
+        mockIdentityVerification.invalidateWhatsAppIdentityCode.mockResolvedValue(undefined);
         mockModels.WhatsAppChatbotRuntimeSetting.findByPk.mockResolvedValue({
             activeFlowVersion: {
                 id: 8,
@@ -188,10 +231,37 @@ describe("WhatsApp chatbot appointment safeguards", () => {
             }),
         );
 
-        expect(conversation.chatbot_state).toEqual({ step: "identity_document", intent: "book" });
+        expect(conversation.chatbot_state).toEqual({
+            step: "identity_document",
+            intent: "book",
+            identityDocumentAttempts: 0,
+        });
         expect(mockAppointmentService.bookAppointment).not.toHaveBeenCalled();
         expect(mockSendWhatsApp.sendWhatsAppReply).toHaveBeenCalledWith(
             expect.objectContaining({ text: expect.stringContaining("número de documento") }),
+        );
+    });
+
+    test("does not reactivate or reply to a blocked WhatsApp conversation", async () => {
+        const conversation = createConversation(null, null);
+        conversation.status = "Blocked";
+        mockConversation.findOne.mockResolvedValue(conversation);
+
+        await processMetaWhatsAppWebhook(
+            createWebhook({
+                id: "inbound-blocked-conversation",
+                from: "573001234567",
+                type: "text",
+                text: { body: "Hola" },
+            }),
+        );
+
+        expect(conversation.status).toBe("Blocked");
+        expect(conversation.update).not.toHaveBeenCalled();
+        expect(mockSendWhatsApp.sendWhatsAppReply).not.toHaveBeenCalled();
+        expect(mockMessage.update).toHaveBeenCalledWith(
+            { processing_status: "Processed", processed_at: expect.any(Date) },
+            expect.any(Object),
         );
     });
 
@@ -518,29 +588,225 @@ describe("WhatsApp chatbot appointment safeguards", () => {
         );
     });
 
-    test("rate limits identity-code requests per WhatsApp conversation", async () => {
+    test("offers both delivery options without exposing account destinations", async () => {
         const conversation = createConversation(
-            { step: "identity_document", intent: "book" },
+            { step: "identity_document", intent: "book", identityDocumentAttempts: 0 },
             null,
         );
         conversation.identity_verified_until = null;
-        conversation.identity_code_sent_at = new Date(Date.now() - 30_000);
         mockConversation.findOne.mockResolvedValue(conversation);
 
         await processMetaWhatsAppWebhook(
             createWebhook({
-                id: "inbound-document-repeat",
+                id: "inbound-unknown-document",
                 from: "573001234567",
                 type: "text",
-                text: { body: "98765" },
+                text: { body: "987654321" },
             }),
         );
 
-        expect(mockModels.Patient.findAll).not.toHaveBeenCalled();
-        expect(mockSendEmail.sendWhatsAppIdentityCode).not.toHaveBeenCalled();
-        expect(mockSendWhatsApp.sendWhatsAppReply).toHaveBeenCalledWith(
-            expect.objectContaining({ text: expect.stringContaining("Ya enviamos un código") }),
+        expect(conversation.chatbot_state).toEqual(
+            expect.objectContaining({ step: "identity_channel", verificationPatientId: null }),
         );
+        expect(mockSendWhatsApp.sendWhatsAppReply.mock.lastCall[0].options).toEqual([
+            { id: "identity_channel:sms", title: "SMS" },
+            { id: "identity_channel:email", title: "Correo electr\u00f3nico" },
+        ]);
+        expect(mockSendWhatsApp.sendWhatsAppReply.mock.lastCall[0].text).not.toMatch(/@|\d{4}/);
+    });
+
+    test("returns to the main menu after three unsuccessful document attempts", async () => {
+        const conversation = createConversation(
+            { step: "identity_document", intent: "book", identityDocumentAttempts: 0 },
+            null,
+        );
+        conversation.identity_verified_until = null;
+        mockConversation.findOne.mockResolvedValue(conversation);
+        mockIdentityVerification.issueWhatsAppIdentityCode.mockResolvedValue({
+            status: "unavailable",
+        });
+
+        for (let attempt = 1; attempt <= 3; attempt += 1) {
+            await processMetaWhatsAppWebhook(
+                createWebhook({
+                    id: "inbound-document-" + attempt,
+                    from: "573001234567",
+                    type: "text",
+                    text: { body: "987654321" },
+                }),
+            );
+            if (attempt < 3) {
+                await processMetaWhatsAppWebhook(
+                    createWebhook({
+                        id: "inbound-channel-" + attempt,
+                        from: "573001234567",
+                        type: "text",
+                        interactive: { list_reply: { id: "identity_channel:sms" } },
+                    }),
+                );
+            }
+        }
+
+        expect(mockIdentityVerification.issueWhatsAppIdentityCode).toHaveBeenCalledTimes(2);
+        expect(conversation.chatbot_state.step).toBe("menu");
+        expect(mockSendWhatsApp.sendWhatsAppReply.mock.lastCall[0].text).toContain("3 intentos");
+    });
+
+    test("asks for a delivery channel after receiving a document", async () => {
+        const conversation = createConversation(
+            { step: "identity_document", intent: "book", identityDocumentAttempts: 0 },
+            null,
+        );
+        conversation.identity_verified_until = null;
+        mockConversation.findOne.mockResolvedValue(conversation);
+        mockModels.Patient.findAll.mockResolvedValue([createIdentityPatient()]);
+
+        await processMetaWhatsAppWebhook(
+            createWebhook({
+                id: "inbound-valid-document",
+                from: "573001234567",
+                type: "text",
+                text: { body: "1023456789" },
+            }),
+        );
+
+        expect(conversation.chatbot_state).toEqual(
+            expect.objectContaining({ step: "identity_channel", verificationPatientId: 12 }),
+        );
+        expect(mockSendWhatsApp.sendWhatsAppReply.mock.lastCall[0].options).toHaveLength(2);
+        expect(mockIdentityVerification.issueWhatsAppIdentityCode).not.toHaveBeenCalled();
+    });
+
+    test("requests the identity code by verified email after an explicit choice", async () => {
+        const conversation = createConversation(
+            { step: "identity_channel", intent: "book", verificationPatientId: 12 },
+            null,
+        );
+        conversation.identity_verified_until = null;
+        mockConversation.findOne.mockResolvedValue(conversation);
+
+        await processMetaWhatsAppWebhook(
+            createWebhook({
+                id: "inbound-identity-email-choice",
+                from: "573001234567",
+                type: "text",
+                interactive: { list_reply: { id: "identity_channel:email" } },
+            }),
+        );
+
+        expect(mockIdentityVerification.issueWhatsAppIdentityCode).toHaveBeenCalledWith({
+            patientId: 12,
+            conversation,
+            channel: "email",
+        });
+        expect(mockSendEmail.sendWhatsAppIdentityCode).not.toHaveBeenCalled();
+        expect(mockSendSms.sendSms).not.toHaveBeenCalled();
+        expect(conversation.chatbot_state).toEqual(
+            expect.objectContaining({ step: "identity_code", challengeId: 19 }),
+        );
+        expect(mockSendWhatsApp.sendWhatsAppReply.mock.lastCall[0].text).not.toContain(
+            "paciente@saludvital.co",
+        );
+    });
+
+    test("requests the identity code by SMS after an explicit choice", async () => {
+        const conversation = createConversation(
+            { step: "identity_channel", intent: "book", verificationPatientId: 12 },
+            null,
+        );
+        conversation.identity_verified_until = null;
+        mockConversation.findOne.mockResolvedValue(conversation);
+
+        await processMetaWhatsAppWebhook(
+            createWebhook({
+                id: "inbound-identity-sms-choice",
+                from: "573001234567",
+                type: "text",
+                interactive: { list_reply: { id: "identity_channel:sms" } },
+            }),
+        );
+
+        expect(mockIdentityVerification.issueWhatsAppIdentityCode).toHaveBeenCalledWith({
+            patientId: 12,
+            conversation,
+            channel: "sms",
+        });
+        expect(mockSendEmail.sendWhatsAppIdentityCode).not.toHaveBeenCalled();
+        expect(mockSendSms.sendSms).not.toHaveBeenCalled();
+        expect(conversation.chatbot_state).toEqual(
+            expect.objectContaining({ step: "identity_code", challengeId: 19 }),
+        );
+    });
+
+    test("returns to the main menu after five invalid verification codes", async () => {
+        const conversation = createConversation(
+            { step: "identity_code", intent: "book", verificationPatientId: 12, challengeId: 19 },
+            null,
+        );
+        conversation.identity_verified_until = null;
+        mockConversation.findOne.mockResolvedValue(conversation);
+        mockIdentityVerification.verifyWhatsAppIdentityCode
+            .mockResolvedValueOnce({ status: "invalid", attemptsUsed: 1 })
+            .mockResolvedValueOnce({ status: "invalid", attemptsUsed: 2 })
+            .mockResolvedValueOnce({ status: "invalid", attemptsUsed: 3 })
+            .mockResolvedValueOnce({ status: "invalid", attemptsUsed: 4 })
+            .mockResolvedValueOnce({ status: "exhausted", attemptsUsed: 5 });
+
+        for (let attempt = 1; attempt <= 5; attempt += 1) {
+            await processMetaWhatsAppWebhook(
+                createWebhook({
+                    id: "inbound-identity-code-" + attempt,
+                    from: "573001234567",
+                    type: "text",
+                    text: { body: "123456" },
+                }),
+            );
+        }
+
+        expect(mockIdentityVerification.verifyWhatsAppIdentityCode).toHaveBeenCalledTimes(5);
+        expect(conversation.chatbot_state.step).toBe("menu");
+        expect(mockIdentityVerification.invalidateWhatsAppIdentityCode).toHaveBeenCalledWith({
+            conversation,
+            challengeId: 19,
+        });
+        expect(mockSendWhatsApp.sendWhatsAppReply.mock.lastCall[0].text).toContain("5 intentos");
+    });
+
+    test("returns to the main menu when the identity code has expired", async () => {
+        const conversation = createConversation(
+            {
+                step: "identity_code",
+                intent: "book",
+                verificationPatientId: 12,
+                challengeId: 19,
+            },
+            null,
+        );
+        conversation.identity_verified_until = null;
+        mockConversation.findOne.mockResolvedValue(conversation);
+        mockIdentityVerification.verifyWhatsAppIdentityCode.mockResolvedValue({
+            status: "expired",
+        });
+
+        await processMetaWhatsAppWebhook(
+            createWebhook({
+                id: "inbound-expired-identity-code",
+                from: "573001234567",
+                type: "text",
+                text: { body: "123456" },
+            }),
+        );
+
+        expect(conversation.chatbot_state.step).toBe("menu");
+        expect(mockSendWhatsApp.sendWhatsAppReply.mock.lastCall[0].text).toContain(
+            "El c\u00f3digo venci\u00f3 o ya no est\u00e1 disponible.",
+        );
+        expect(mockIdentityVerification.verifyWhatsAppIdentityCode).toHaveBeenCalledWith({
+            patientId: 12,
+            challengeId: 19,
+            conversation,
+            code: "123456",
+        });
     });
 
     test("continues a verified booking confirmation once and ignores a duplicate provider message", async () => {

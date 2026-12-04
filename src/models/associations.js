@@ -14,6 +14,7 @@ import AuditLog from "./AuditLog.js";
 import WhatsAppConversation from "./WhatsAppConversation.js";
 import WhatsAppMessage from "./WhatsAppMessage.js";
 import WhatsAppVerification from "./WhatsAppVerification.js";
+import PatientPhoneVerification from "./PatientPhoneVerification.js";
 import WhatsAppChatbotRuntimeSetting from "./WhatsAppChatbotRuntimeSetting.js";
 import WhatsAppAppointmentRequest from "./WhatsAppAppointmentRequest.js";
 import ChatbotFlow from "./ChatbotFlow.js";
@@ -472,6 +473,20 @@ Patient.hasMany(WhatsAppVerification, {
     onDelete: "RESTRICT",
 });
 
+Patient.hasMany(PatientPhoneVerification, {
+    foreignKey: "patient_id",
+    as: "phoneVerifications",
+    onUpdate: "CASCADE",
+    onDelete: "RESTRICT",
+});
+
+PatientPhoneVerification.belongsTo(Patient, {
+    foreignKey: "patient_id",
+    as: "patient",
+    onUpdate: "CASCADE",
+    onDelete: "RESTRICT",
+});
+
 WhatsAppVerification.belongsTo(Patient, {
     foreignKey: "patient_id",
     as: "patient",
@@ -681,6 +696,7 @@ export {
     WhatsAppConversation,
     WhatsAppMessage,
     WhatsAppVerification,
+    PatientPhoneVerification,
     WhatsAppAppointmentRequest,
     WhatsAppChatbotRuntimeSetting,
     ChatbotFlow,

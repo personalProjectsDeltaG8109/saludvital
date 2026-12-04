@@ -28,6 +28,10 @@ const Patient = database.define(
             type: DataTypes.STRING(15),
             allowNull: false,
         },
+        phone_verified_at: {
+            type: DataTypes.DATE,
+            allowNull: true,
+        },
         // Keep notification destinations separate from account contact details.
         notification_phone: {
             type: DataTypes.STRING(20),

@@ -270,6 +270,32 @@ describe("MySQL model integration", () => {
                 "attempt_count",
                 "verified_at",
                 "invalidated_at",
+                "conversation_id",
+                "provider_account_id",
+                "wa_contact_id",
+                "channel",
+                "destination_hash",
+                "send_status",
+                "provider_message_id",
+                "created_at",
+            ]),
+        );
+    });
+
+    test("patient phone verification table contains its expected columns", async () => {
+        const columns = await getTableColumns("patient_phone_verifications");
+
+        expect(columns).toEqual(
+            expect.arrayContaining([
+                "id",
+                "patient_id",
+                "phone",
+                "code_hash",
+                "expires_at",
+                "attempt_count",
+                "send_status",
+                "verified_at",
+                "invalidated_at",
                 "created_at",
             ]),
         );

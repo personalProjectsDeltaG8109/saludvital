@@ -9,6 +9,7 @@ describe("Sequelize model registry", () => {
         expect(database.models.Rol).toBeDefined();
         expect(database.models.User).toBeDefined();
         expect(database.models.Patient).toBeDefined();
+        expect(database.models.PatientPhoneVerification).toBeDefined();
         expect(database.models.PatientConsent).toBeDefined();
         expect(database.models.Doctor).toBeDefined();
         expect(database.models.Specialities).toBeDefined();
@@ -58,6 +59,9 @@ describe("Sequelize model registry", () => {
         expect(database.models.WhatsAppConversation.tableName).toBe("whatsapp_conversations");
         expect(database.models.WhatsAppMessage.tableName).toBe("whatsapp_messages");
         expect(database.models.WhatsAppVerification.tableName).toBe("whatsapp_verifications");
+        expect(database.models.PatientPhoneVerification.tableName).toBe(
+            "patient_phone_verifications",
+        );
         expect(database.models.WhatsAppAppointmentRequest.tableName).toBe(
             "whatsapp_appointment_requests",
         );
@@ -250,12 +254,15 @@ describe("Sequelize model registry", () => {
             Appointment,
             WhatsAppConversation,
             WhatsAppVerification,
+            PatientPhoneVerification,
             WhatsAppAppointmentRequest,
         } = database.models;
 
         // Verify patient identity verification associations.
         expect(Patient.associations.whatsappVerifications.target).toBe(WhatsAppVerification);
         expect(WhatsAppVerification.associations.patient.target).toBe(Patient);
+        expect(Patient.associations.phoneVerifications.target).toBe(PatientPhoneVerification);
+        expect(PatientPhoneVerification.associations.patient.target).toBe(Patient);
 
         // Verify patient and conversation request associations.
         expect(Patient.associations.whatsappAppointmentRequests.target).toBe(
