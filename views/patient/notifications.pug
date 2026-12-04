@@ -87,7 +87,9 @@ html(lang="es")
                                                                 aria-live="polite",
                                                                 data-sms-verification-status
                                                             )= smsDestinationVerified ? "Este número coincide con el celular verificado de tu perfil." : patient.phone_verified_at ? "Para activar SMS, usa el mismo número verificado que tienes en tu perfil." : "Antes de activar notificaciones por SMS, verifica tu celular en tu perfil."
-                                                            a(href="/patient/profile#phone-verification-title") Verificar o revisar celular
+                                                            a(
+                                                                href="/patient/profile#phone-verification-title"
+                                                            ) Verificar o revisar celular
                                             else
                                                 .notifications-contact.notifications-contact-editable
                                                     label.notifications-contact-field
