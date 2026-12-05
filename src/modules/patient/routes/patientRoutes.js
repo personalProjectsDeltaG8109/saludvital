@@ -23,6 +23,8 @@ import {
     removePatientProfilePhoto,
     savePatientProfile,
     savePatientProfilePhoto,
+    requestPatientPhoneVerificationCode,
+    verifyPatientPhoneCode,
 } from "../controllers/profileController.js";
 import {
     listAvailableSpecialties,
@@ -137,6 +139,20 @@ patientRoutes.put(
     authenticateToken,
     requireRole("Patient"),
     savePatientProfile,
+);
+
+patientRoutes.post(
+    "/api/patient/profile/phone-verification/request",
+    authenticateToken,
+    requireRole("Patient"),
+    requestPatientPhoneVerificationCode,
+);
+
+patientRoutes.post(
+    "/api/patient/profile/phone-verification/verify",
+    authenticateToken,
+    requireRole("Patient"),
+    verifyPatientPhoneCode,
 );
 
 patientRoutes.post(

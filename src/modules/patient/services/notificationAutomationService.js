@@ -10,6 +10,7 @@ import {
     Specialities,
 } from "../../../models/associations.js";
 import { getEnabledChannelStates, notificationChannels } from "./notificationChannelRules.js";
+import { isSmsNotificationDestinationVerified } from "./phoneNumberUtils.js";
 
 const ENABLED = () => process.env.NOTIFICATION_DELIVERY_ENABLED === "true";
 
@@ -90,6 +91,8 @@ export async function enqueueAppointmentNotifications({
         transaction,
     });
     const channelStates = getEnabledChannelStates(preferences);
+    const smsDestinationVerified = isSmsNotificationDestinationVerified(patient);
+    if (!smsDestinationVerified) channelStates.SMS = false;
     const hasEnabledChannel = preferences.some((preference) => preference.is_enabled);
     const rows = [];
     for (const channel of notificationChannels) {
@@ -106,7 +109,8 @@ export async function enqueueAppointmentNotifications({
                       : channelStates[channel]
                   : channel === "SMS";
         const recipient = destinationFor(channel, patient)?.trim();
-        if (!enabled || !recipient) continue;
+        const smsAllowed = channel !== "SMS" || smsDestinationVerified;
+        if (!enabled || !smsAllowed || !recipient) continue;
         rows.push({
             patient_id: patient.id,
             appointment_id: appointment.id,

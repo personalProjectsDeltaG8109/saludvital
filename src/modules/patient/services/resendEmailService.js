@@ -144,13 +144,19 @@ export async function sendResendTestEmail({ to, idempotencyKey }) {
     return { status: "accepted" };
 }
 
-export async function sendWhatsAppIdentityCode({ to, code }) {
+export async function sendWhatsAppIdentityCode({ to, code, idempotencyKey }) {
     const recipient = typeof to === "string" ? to.trim() : "";
     if (!recipient || !/^\d{6}$/.test(String(code))) {
         throw serviceError("No se pudo preparar la verificación de identidad.");
     }
     const { apiKey, from } = getConfiguration();
     const safeCode = escapeHtml(code);
+    if (
+        idempotencyKey !== undefined &&
+        (typeof idempotencyKey !== "string" || !/^[A-Za-z0-9._-]{1,256}$/.test(idempotencyKey))
+    ) {
+        throw serviceError("La referencia de idempotencia del código no es válida.");
+    }
     let response;
     try {
         response = await fetch(RESEND_SEND_URL, {
@@ -158,14 +164,15 @@ export async function sendWhatsAppIdentityCode({ to, code }) {
             headers: {
                 Authorization: `Bearer ${apiKey}`,
                 "Content-Type": "application/json",
+                ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
             },
             signal: AbortSignal.timeout(15_000),
             body: JSON.stringify({
                 from,
                 to: [recipient],
                 subject: "Código de seguridad de SaludVital",
-                text: `Tu código de verificación es ${code}. Vence en 10 minutos. Si no solicitaste este código, ignora este mensaje.`,
-                html: `<p>Tu código de verificación es <strong>${safeCode}</strong>.</p><p>Vence en 10 minutos. Si no solicitaste este código, ignora este mensaje.</p>`,
+                text: `Tu código de verificación es ${code}. Vence en 5 minutos. Si no solicitaste este código, ignora este mensaje.`,
+                html: `<p>Tu código de verificación es <strong>${safeCode}</strong>.</p><p>Vence en 5 minutos. Si no solicitaste este código, ignora este mensaje.</p>`,
             }),
         });
     } catch {

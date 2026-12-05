@@ -1,4 +1,4 @@
-import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { Op } from "sequelize";
 import database from "../../../../config/database.js";
 import {
@@ -22,7 +22,11 @@ import {
     getUpcomingConfirmedAppointmentsForWhatsApp,
     reschedulePatientAppointment,
 } from "./appointmentService.js";
-import { sendWhatsAppIdentityCode } from "./resendEmailService.js";
+import {
+    invalidateWhatsAppIdentityCode,
+    issueWhatsAppIdentityCode,
+    verifyWhatsAppIdentityCode,
+} from "./whatsappIdentityVerificationService.js";
 import { MAX_WHATSAPP_TEXT_LENGTH, sendWhatsAppReply } from "./whatsappService.js";
 import { processMetaDeliveryStatus } from "./whatsappDeliveryStatusService.js";
 import { AppointmentError } from "../errors/appointmentError.js";
@@ -31,10 +35,10 @@ import { isWhatsAppChatbotEnabled } from "../../../shared/utils/whatsappChatbotS
 const META_PROVIDER = "Meta WhatsApp Cloud API";
 const DEFAULT_RETENTION_DAYS = 30;
 const MAX_RETENTION_DAYS = 30;
-const VERIFICATION_TTL_MS = 10 * 60 * 1000;
 const VERIFIED_SESSION_TTL_MS = 15 * 60 * 1000;
 const MAX_CODE_ATTEMPTS = 5;
-const SEND_CODE_COOLDOWN_MS = 2 * 60 * 1000;
+const MAX_IDENTITY_DOCUMENT_ATTEMPTS = 3;
+const MAX_IDENTITY_CHANNEL_ATTEMPTS = 3;
 const MAX_WHATSAPP_LIST_ROWS = 10;
 const INTENT_BY_FLOW_STEP = {
     booking: "book",
@@ -112,20 +116,16 @@ export function messageExpiryDate(referenceDate = new Date()) {
     return new Date(referenceDate.getTime() + retentionDays() * 24 * 60 * 60 * 1000);
 }
 
+function hasActiveIdentitySession(conversation, referenceDate = new Date()) {
+    return Boolean(
+        conversation.patient_id &&
+        conversation.identity_verified_until &&
+        new Date(conversation.identity_verified_until) > referenceDate,
+    );
+}
+
 function configuredString(name) {
     return process.env[name]?.trim() || "";
-}
-
-function createVerificationHash(code) {
-    const secret = configuredString("WHATSAPP_VERIFICATION_SECRET");
-    if (!secret) throw new Error("WhatsApp identity verification is not configured.");
-    return createHmac("sha256", secret).update(String(code)).digest("hex");
-}
-
-function hashMatches(code, expectedHash) {
-    const actual = Buffer.from(createVerificationHash(code), "hex");
-    const expected = Buffer.from(expectedHash, "hex");
-    return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
 
 function parseInboundMessage(message) {
@@ -275,7 +275,7 @@ async function showMainMenu(conversation, contactId, greeting = "") {
 }
 
 async function findPatientForVerification(documentNumber) {
-    const normalized = documentNumber.replace(/\D/g, "");
+    const normalized = String(documentNumber || "").replace(/\D/g, "");
     if (normalized.length < 5 || normalized.length > 15) return null;
     const matches = await Patient.findAll({
         where: { document_number: normalized },
@@ -290,75 +290,84 @@ async function findPatientForVerification(documentNumber) {
         ],
         limit: 2,
     });
-    if (matches.length !== 1 || !matches[0].user?.email_verified_at) return null;
+    if (matches.length !== 1) return null;
     return matches[0];
 }
 
-async function issueVerificationCode(patient) {
-    const cutoff = new Date(Date.now() - SEND_CODE_COOLDOWN_MS);
-    const recentCode = await WhatsAppVerification.findOne({
-        where: {
-            patient_id: patient.id,
-            created_at: { [Op.gte]: cutoff },
-            invalidated_at: null,
-        },
-        order: [["created_at", "DESC"]],
-    });
-    if (recentCode) return false;
+const IDENTITY_CHANNEL_OPTIONS = [
+    { id: "identity_channel:sms", title: "SMS (Recomendado)" },
+    { id: "identity_channel:email", title: "Correo electrónico" },
+];
+const IDENTITY_CODE_PROMPT =
+    "Si podemos validar los datos y el canal, te llegará un código de 6 dígitos. Escríbelo aquí cuando llegue; vence en 5 minutos. Si no lo recibes, vuelve a ingresar tu documento o escribe *menu* para volver.";
 
-    const code = String(randomInt(100000, 1000000));
-    const verification = await WhatsAppVerification.create({
-        patient_id: patient.id,
-        code_hash: createVerificationHash(code),
-        expires_at: new Date(Date.now() + VERIFICATION_TTL_MS),
-        attempt_count: 0,
-        verified_at: null,
-        invalidated_at: null,
-        created_at: new Date(),
-    });
-    try {
-        await sendWhatsAppIdentityCode({ to: patient.user.email, code });
-    } catch (error) {
-        await verification.update({ invalidated_at: new Date() });
-        throw error;
+function parseIdentityChannel(text) {
+    const normalizedText = text
+        .trim()
+        .toLocaleLowerCase("es-CO")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "");
+    const interactiveChoice = /^identity_channel:(email|sms)$/.exec(normalizedText)?.[1];
+    if (interactiveChoice) return interactiveChoice;
+
+    const number = Number(normalizedText);
+    if (/^\d+$/.test(normalizedText) && number === 1) return "sms";
+    if (/^\d+$/.test(normalizedText) && number === 2) return "email";
+    if (["correo", "correo electronico", "email", "e-mail"].includes(normalizedText)) {
+        return "email";
     }
-    return true;
+    if (["sms", "sms (recomendado)", "mensaje de texto"].includes(normalizedText)) {
+        return "sms";
+    }
+    return null;
 }
 
-async function verifyCode(conversation, code) {
-    const patientId = conversation.chatbot_state?.verificationPatientId;
-    if (!patientId || !/^\d{6}$/.test(code)) return null;
-    const verification = await WhatsAppVerification.findOne({
-        where: {
-            patient_id: patientId,
-            verified_at: null,
-            invalidated_at: null,
-            expires_at: { [Op.gt]: new Date() },
+async function showIdentityChannelSelection(
+    conversation,
+    contactId,
+    intent,
+    patient,
+    identityDocumentAttempts = 0,
+    identityChannelAttempts = 0,
+) {
+    await conversation.update({
+        chatbot_state: {
+            step: "identity_channel",
+            intent,
+            verificationPatientId: patient?.id || null,
+            identityDocumentAttempts,
+            identityChannelAttempts,
         },
-        order: [["created_at", "DESC"]],
     });
-    if (!verification || verification.attempt_count >= MAX_CODE_ATTEMPTS) return null;
-    if (!hashMatches(code, verification.code_hash)) {
-        const attemptCount = verification.attempt_count + 1;
-        await verification.update({
-            attempt_count: attemptCount,
-            ...(attemptCount >= MAX_CODE_ATTEMPTS ? { invalidated_at: new Date() } : {}),
+    await sendResponse(
+        conversation,
+        contactId,
+        "Elige dónde prefieres recibir el código de verificación:",
+        IDENTITY_CHANNEL_OPTIONS,
+    );
+}
+
+async function returnToMainMenu(conversation, contactId, greeting, invalidateChallenge = false) {
+    const state = conversation.chatbot_state || {};
+    if (invalidateChallenge && state.challengeId) {
+        await invalidateWhatsAppIdentityCode({
+            conversation,
+            challengeId: state.challengeId,
         });
-        return null;
     }
-    const now = new Date();
-    await verification.update({ verified_at: now, invalidated_at: now });
-    return Patient.findByPk(patientId, {
-        include: [
-            {
-                model: User,
-                as: "user",
-                required: true,
-                where: { is_active: true, email_verified_at: { [Op.ne]: null } },
-                attributes: ["id"],
-            },
-        ],
+    await conversation.update({
+        patient_id: null,
+        identity_verified_until: null,
+        identity_code_sent_at: null,
+        chatbot_state: null,
     });
+    return showMainMenu(conversation, contactId, greeting);
+}
+
+async function invalidatePendingIdentityCode(conversation) {
+    const challengeId = conversation.chatbot_state?.challengeId;
+    if (!challengeId) return;
+    await invalidateWhatsAppIdentityCode({ conversation, challengeId });
 }
 
 async function requireVerifiedPatient(conversation, contactId, intent) {
@@ -370,13 +379,13 @@ async function requireVerifiedPatient(conversation, contactId, intent) {
         return continueIntent(conversation, contactId, intent);
     }
     await conversation.update({
-        chatbot_state: { step: "identity_document", intent },
+        chatbot_state: { step: "identity_document", intent, identityDocumentAttempts: 0 },
         identity_verified_until: null,
     });
     await sendResponse(
         conversation,
         contactId,
-        "Para proteger tu información, escribe tu número de documento. Después enviaremos un código al correo verificado de tu cuenta.",
+        "Para proteger tu información, escribe tu número de documento. Después podrás elegir si recibes el código por correo o SMS.",
     );
 }
 
@@ -598,6 +607,7 @@ async function continueIntent(conversation, contactId, intent) {
 
 async function handleSelection(conversation, contactId, text, userId, state) {
     if (text.toLowerCase() === "menu" || text.toLowerCase() === "menú" || text === "0") {
+        await invalidatePendingIdentityCode(conversation);
         await conversation.update({ chatbot_state: null });
         return showMainMenu(conversation, contactId);
     }
@@ -617,64 +627,146 @@ async function handleSelection(conversation, contactId, text, userId, state) {
     }
 
     if (state.step === "identity_document") {
-        const previousRequestAt = new Date(conversation.identity_code_sent_at || 0).getTime();
-        if (
-            Number.isFinite(previousRequestAt) &&
-            Date.now() - previousRequestAt < SEND_CODE_COOLDOWN_MS
-        ) {
-            await sendResponse(
-                conversation,
-                contactId,
-                "Ya enviamos un código recientemente. Revisa tu correo y vuelve a intentarlo en unos minutos.",
-            );
-            return;
-        }
         const patient = await findPatientForVerification(text);
-        if (!patient) {
-            await sendResponse(
+        const previousAttempts = Number.isInteger(state.identityDocumentAttempts)
+            ? state.identityDocumentAttempts
+            : 0;
+        const attempts = patient ? 0 : previousAttempts + 1;
+        if (!patient && attempts >= MAX_IDENTITY_DOCUMENT_ATTEMPTS) {
+            return returnToMainMenu(
                 conversation,
                 contactId,
-                "No pudimos validar la cuenta con esos datos. Revisa el documento o contacta a un asesor.",
+                "No pudimos validar la cuenta después de 3 intentos. Volvamos al menú principal.",
             );
-            return;
         }
-        const sent = await issueVerificationCode(patient);
-        if (!sent) {
-            await sendResponse(
+        return showIdentityChannelSelection(
+            conversation,
+            contactId,
+            state.intent,
+            patient,
+            attempts,
+            state.identityChannelAttempts || 0,
+        );
+    }
+
+    if (state.step === "identity_channel") {
+        const channelKey = parseIdentityChannel(text);
+        if (!channelKey) {
+            const patient = await findPatientForVerification(text);
+            const previousAttempts = Number.isInteger(state.identityDocumentAttempts)
+                ? state.identityDocumentAttempts
+                : 0;
+            const attempts = patient ? 0 : previousAttempts + 1;
+            if (!patient && attempts >= MAX_IDENTITY_DOCUMENT_ATTEMPTS) {
+                return returnToMainMenu(
+                    conversation,
+                    contactId,
+                    "No pudimos validar la cuenta después de 3 intentos. Volvamos al menú principal.",
+                );
+            }
+            return showIdentityChannelSelection(
                 conversation,
                 contactId,
-                "Ya enviamos un código recientemente. Revisa tu correo y vuelve a intentarlo en unos minutos.",
+                state.intent,
+                patient,
+                attempts,
+                state.identityChannelAttempts || 0,
             );
-            return;
         }
+
+        let request = { status: "unavailable" };
+        try {
+            request = await issueWhatsAppIdentityCode({
+                patientId: state.verificationPatientId,
+                conversation,
+                channel: channelKey,
+            });
+        } catch {
+            // Keep the public reply identical to avoid revealing account or channel eligibility.
+        }
+
+        const challengeAvailable =
+            request.challengeId && ["sent", "unknown"].includes(request.status);
+        const channelAttempts = challengeAvailable
+            ? state.identityChannelAttempts || 0
+            : (state.identityChannelAttempts || 0) + 1;
+        if (!challengeAvailable && channelAttempts >= MAX_IDENTITY_CHANNEL_ATTEMPTS) {
+            return returnToMainMenu(
+                conversation,
+                contactId,
+                "No pudimos completar la verificación después de 3 intentos. Volvamos al menú principal.",
+            );
+        }
+
         await conversation.update({
             chatbot_state: {
-                step: "identity_code",
+                step: challengeAvailable ? "identity_code" : "identity_channel",
                 intent: state.intent,
-                verificationPatientId: patient.id,
+                verificationPatientId: state.verificationPatientId || null,
+                ...(challengeAvailable ? { challengeId: request.challengeId } : {}),
+                identityDocumentAttempts: state.identityDocumentAttempts || 0,
+                identityChannelAttempts: channelAttempts,
             },
             identity_code_sent_at: new Date(),
         });
-        await sendResponse(
-            conversation,
-            contactId,
-            "Enviamos un código de 6 dígitos a tu correo verificado. Escríbelo aquí; vence en 10 minutos.",
-        );
+        await sendResponse(conversation, contactId, IDENTITY_CODE_PROMPT, IDENTITY_CHANNEL_OPTIONS);
         return;
     }
 
     if (state.step === "identity_code") {
-        const patient = await verifyCode(conversation, text.trim());
-        if (!patient) {
+        const requestedChannel = parseIdentityChannel(text);
+        if (requestedChannel) {
+            let replacement = { status: "unavailable" };
+            try {
+                replacement = await issueWhatsAppIdentityCode({
+                    patientId: state.verificationPatientId,
+                    conversation,
+                    channel: requestedChannel,
+                });
+            } catch {
+                // Keep the existing challenge and response when delivery is not confirmed.
+            }
+            if (replacement.challengeId && ["sent", "unknown"].includes(replacement.status)) {
+                await conversation.update({
+                    chatbot_state: { ...state, challengeId: replacement.challengeId },
+                });
+            }
             await sendResponse(
                 conversation,
                 contactId,
-                "El código no es válido o venció. Revisa el mensaje o vuelve a empezar escribiendo *menu*.",
+                IDENTITY_CODE_PROMPT,
+                IDENTITY_CHANNEL_OPTIONS,
             );
             return;
         }
+
+        const verification = state.challengeId
+            ? await verifyWhatsAppIdentityCode({
+                  patientId: state.verificationPatientId,
+                  challengeId: state.challengeId,
+                  conversation,
+                  code: text.trim(),
+              })
+            : { status: "unavailable" };
+        if (verification.status === "invalid") {
+            await sendResponse(
+                conversation,
+                contactId,
+                `El código no es válido. Inténtalo de nuevo. Intento ${verification.attemptsUsed} de ${MAX_CODE_ATTEMPTS}.`,
+            );
+            return;
+        }
+        if (verification.status !== "verified") {
+            const greeting =
+                verification.status === "expired"
+                    ? "El código venció o ya no está disponible. Volvamos al menú principal."
+                    : verification.status === "exhausted"
+                      ? "No pudimos validar la cuenta después de 5 intentos. Volvamos al menú principal."
+                      : "No pudimos validar la cuenta. Volvamos al menú principal.";
+            return returnToMainMenu(conversation, contactId, greeting, true);
+        }
         await conversation.update({
-            patient_id: patient.id,
+            patient_id: verification.patient.id,
             identity_verified_until: new Date(Date.now() + VERIFIED_SESSION_TTL_MS),
             chatbot_state: { step: "menu", intent: state.intent },
         });
@@ -801,6 +893,8 @@ async function handleSelection(conversation, contactId, text, userId, state) {
         if (!/^(?:confirm:yes|sí|si|1)$/i.test(text.trim()))
             return showMainMenu(conversation, contactId, "No reservamos la cita.");
         try {
+            if (!hasActiveIdentitySession(conversation))
+                return requireVerifiedPatient(conversation, contactId, "book");
             const appointment = await bookAppointment({
                 userId,
                 actorUserId: userId,
@@ -865,6 +959,8 @@ async function handleSelection(conversation, contactId, text, userId, state) {
         if (!/^(?:confirm:yes|sí|si|1)$/i.test(text.trim()))
             return showMainMenu(conversation, contactId, "La cita no se modificó.");
         try {
+            if (!hasActiveIdentitySession(conversation))
+                return requireVerifiedPatient(conversation, contactId, "reschedule");
             const appointment = await reschedulePatientAppointment({
                 userId,
                 actorUserId: userId,
@@ -913,6 +1009,8 @@ async function handleSelection(conversation, contactId, text, userId, state) {
         if (!/^(?:confirm:yes|sí|si|1)$/i.test(text.trim()))
             return showMainMenu(conversation, contactId, "La cita no se canceló.");
         try {
+            if (!hasActiveIdentitySession(conversation))
+                return requireVerifiedPatient(conversation, contactId, "cancel");
             await cancelPatientAppointment({ userId, appointmentId: state.pendingAppointmentId });
             await showMainMenu(
                 conversation,
@@ -970,7 +1068,7 @@ async function processInboundMessage(message, accountId) {
             });
             if (!conversation) throw error;
         }
-    } else if (conversation.status !== "Active") {
+    } else if (conversation.status !== "Active" && conversation.status !== "Blocked") {
         await conversation.update({
             patient_id: null,
             chatbot_state: null,
@@ -1007,6 +1105,19 @@ async function processInboundMessage(message, accountId) {
     } catch (error) {
         if (error.name === "SequelizeUniqueConstraintError") return;
         throw error;
+    }
+
+    if (conversation.status === "Blocked") {
+        await WhatsAppMessage.update(
+            { processing_status: "Processed", processed_at: new Date() },
+            {
+                where: {
+                    provider_message_id: parsed.providerMessageId,
+                    provider_account_id: accountId,
+                },
+            },
+        );
+        return;
     }
 
     await conversation.update({ last_activity_at: now });
@@ -1058,6 +1169,7 @@ async function processInboundMessage(message, accountId) {
             );
         } else if (
             state.step === "identity_document" ||
+            state.step === "identity_channel" ||
             state.step === "identity_code" ||
             state.step === "menu"
         ) {

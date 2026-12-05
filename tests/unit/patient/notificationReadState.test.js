@@ -124,15 +124,18 @@ describe("patient notification read state", () => {
         expect(PatientAppointmentHistoryRead.bulkCreate).not.toHaveBeenCalled();
     });
 
-    test("uses the documented SMS default when no channel preferences are stored", async () => {
+    test("keeps the default SMS channel inactive until the profile phone is verified", async () => {
         const result = await getPatientNotificationSettings(91);
 
         expect(result.preferences).toHaveLength(9);
         expect(result.preferences.filter((preference) => preference.channel === "SMS")).toEqual(
             expect.arrayContaining([
-                expect.objectContaining({ eventType: "appointment_reminder", isEnabled: true }),
-                expect.objectContaining({ eventType: "appointment_reschedule", isEnabled: true }),
-                expect.objectContaining({ eventType: "appointment_cancellation", isEnabled: true }),
+                expect.objectContaining({ eventType: "appointment_reminder", isEnabled: false }),
+                expect.objectContaining({ eventType: "appointment_reschedule", isEnabled: false }),
+                expect.objectContaining({
+                    eventType: "appointment_cancellation",
+                    isEnabled: false,
+                }),
             ]),
         );
         expect(result.preferences.filter((preference) => preference.channel !== "SMS")).toEqual(
@@ -141,6 +144,30 @@ describe("patient notification read state", () => {
                 expect.objectContaining({ channel: "Email", isEnabled: false }),
             ]),
         );
+    });
+
+    test("shows the default SMS channel only for a verified matching destination", async () => {
+        const patient = {
+            id: 17,
+            phone: "3112223344",
+            phone_verified_at: new Date("2026-11-01T15:00:00.000Z"),
+            notification_phone: "+573112223344",
+            user: { email: "patient@example.com" },
+        };
+        Patient.findOne.mockResolvedValueOnce({
+            ...patient,
+            get: () => patient,
+        });
+
+        const result = await getPatientNotificationSettings(91);
+
+        expect(result.smsDestinationVerified).toBe(true);
+        expect(result.smsVerificationPhone).toBe("+573112223344");
+        expect(
+            result.preferences
+                .filter((preference) => preference.channel === "SMS")
+                .every((preference) => preference.isEnabled),
+        ).toBe(true);
     });
 
     test.each(["Created", "Rescheduled", "Cancelled"])(
