@@ -5,11 +5,11 @@
     --doctor-muted: #5e7393;
 }
 .doctor-home-page .sv-sidebar {
-    width: 238px;
+    width: var(--sv-sidebar-width, 280px);
 }
 .doctor-home-page .sv-main {
-    width: calc(100% - 238px);
-    margin-left: 238px;
+    width: calc(100% - var(--sv-sidebar-width, 280px));
+    margin-left: var(--sv-sidebar-width, 280px);
 }
 .doctor-home-page .sv-nav-link.is-disabled {
     cursor: not-allowed;
@@ -955,11 +955,11 @@ a.doctor-metric-card:hover {
 
 @media (max-width: 1100px) {
     .doctor-home-page .sv-sidebar {
-        width: 205px;
+        width: var(--sv-sidebar-width, 245px);
     }
     .doctor-home-page .sv-main {
-        width: calc(100% - 205px);
-        margin-left: 205px;
+        width: calc(100% - var(--sv-sidebar-width, 245px));
+        margin-left: var(--sv-sidebar-width, 245px);
     }
     .doctor-metrics {
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -992,9 +992,20 @@ a.doctor-metric-card:hover {
     }
 }
 
+@media (max-width: 900px) and (min-width: 761px) {
+    .doctor-home-page .sv-sidebar {
+        width: var(--sv-sidebar-drawer-width, min(85vw, 320px));
+    }
+
+    .doctor-home-page .sv-main {
+        width: 100%;
+        margin-left: 0;
+    }
+}
+
 @media (max-width: 760px) {
     .doctor-home-page .sv-sidebar {
-        width: min(280px, 84vw);
+        width: var(--sv-sidebar-drawer-width, min(85vw, 320px));
     }
     .doctor-home-page .sv-main {
         width: 100%;

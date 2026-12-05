@@ -59,6 +59,8 @@
 }
 
 .sv-layout {
+    --sv-sidebar-width: 280px;
+    --sv-sidebar-drawer-width: min(85vw, 320px);
     width: 100%;
     height: 100%;
     display: flex;
@@ -69,7 +71,7 @@
     position: fixed;
     inset: 0 auto 0 0;
     z-index: 5;
-    width: 205px;
+    width: var(--sv-sidebar-width);
     height: 100vh;
     height: 100dvh;
     padding: 28px 14px 18px;
@@ -193,11 +195,11 @@
 }
 
 .sv-main {
-    width: calc(100% - 205px);
+    width: calc(100% - var(--sv-sidebar-width));
     height: 100%;
     min-width: 0;
     min-height: 0;
-    margin-left: 205px;
+    margin-left: var(--sv-sidebar-width);
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -1005,14 +1007,20 @@
     display: none;
 }
 
+@media (max-width: 1250px) and (min-width: 761px) {
+    .sv-layout {
+        --sv-sidebar-width: 245px;
+    }
+}
+
 @media (max-width: 1000px) {
     .sv-sidebar {
-        width: 205px;
+        width: var(--sv-sidebar-width);
     }
 
     .sv-main {
-        width: calc(100% - 205px);
-        margin-left: 205px;
+        width: calc(100% - var(--sv-sidebar-width));
+        margin-left: var(--sv-sidebar-width);
     }
 
     .sv-content {
@@ -1034,6 +1042,74 @@
 
     .sv-appointment-info p {
         font-size: 12px;
+    }
+}
+
+@media (max-width: 900px) and (min-width: 761px) {
+    body.sidebar-menu-open {
+        overflow: hidden;
+    }
+
+    .sv-sidebar {
+        z-index: 22;
+        width: var(--sv-sidebar-drawer-width);
+        transform: translateX(-105%);
+        visibility: hidden;
+        box-shadow: 12px 0 35px #042e5540;
+    }
+
+    .sv-sidebar.is-open {
+        transform: translateX(0);
+        visibility: visible;
+    }
+
+    .sv-sidebar-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 21;
+        display: block;
+        border: 0;
+        background: #062b4d73;
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+        transition:
+            opacity 0.36s ease,
+            visibility 0.36s ease;
+    }
+
+    .sv-sidebar-backdrop.is-visible {
+        opacity: 1;
+        visibility: visible;
+        pointer-events: auto;
+    }
+
+    .sv-mobile-menu-toggle {
+        width: 40px;
+        height: 40px;
+        flex: 0 0 40px;
+        display: grid;
+        align-content: center;
+        justify-items: center;
+        gap: 4px;
+        margin-right: 12px;
+        border: 1px solid #e4eef7;
+        border-radius: 12px;
+        background: #f9fcff;
+        box-shadow: 0 3px 10px #123b730d;
+        cursor: pointer;
+    }
+
+    .sv-mobile-menu-toggle span {
+        width: 18px;
+        height: 2px;
+        border-radius: 2px;
+        background: #0a4c8e;
+    }
+
+    .sv-main {
+        width: 100%;
+        margin-left: 0;
     }
 }
 
@@ -1117,7 +1193,7 @@
     .sv-sidebar {
         position: fixed;
         z-index: 22;
-        width: min(280px, 84vw);
+        width: var(--sv-sidebar-drawer-width);
         padding-top: 17px;
         display: flex;
         transform: translateX(-105%);

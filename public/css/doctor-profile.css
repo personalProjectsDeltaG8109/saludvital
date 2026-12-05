@@ -462,12 +462,24 @@
     background: #dcf8eb;
 }
 .doctor-profile-page .sv-sidebar {
-    width: 238px;
+    width: var(--sv-sidebar-width, 280px);
 }
 .doctor-profile-page .sv-main {
-    width: calc(100% - 238px);
-    margin-left: 238px;
+    width: calc(100% - var(--sv-sidebar-width, 280px));
+    margin-left: var(--sv-sidebar-width, 280px);
 }
+
+@media (max-width: 900px) and (min-width: 761px) {
+    .doctor-profile-page .sv-sidebar {
+        width: var(--sv-sidebar-drawer-width, min(85vw, 320px));
+    }
+
+    .doctor-profile-page .sv-main {
+        width: 100%;
+        margin-left: 0;
+    }
+}
+
 .doctor-profile-avatar img.is-broken {
     display: none;
 }
@@ -495,7 +507,7 @@
 }
 @media (max-width: 760px) {
     .doctor-profile-page .sv-sidebar {
-        width: min(300px, 86vw);
+        width: var(--sv-sidebar-drawer-width, min(85vw, 320px));
     }
     .doctor-profile-page .sv-main {
         width: 100%;
