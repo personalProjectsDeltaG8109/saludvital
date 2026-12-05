@@ -67,10 +67,19 @@
     const exceptionImpactMessage = exceptionImpact?.querySelector("p");
     const exceptionManager = document.querySelector("[data-exception-manager]");
     const exceptionToolbar = document.querySelector(".schedule-exception-toolbar");
+    const exceptionDeleteDialog = document.querySelector("[data-exception-delete-dialog]");
+    const exceptionDeleteMessage = document.querySelector("[data-exception-delete-message]");
+    const exceptionDeleteReason = document.querySelector("[data-exception-delete-reason]");
+    const exceptionDeleteDetails = document.querySelector("[data-exception-delete-details]");
+    const exceptionDeleteError = document.querySelector("[data-exception-delete-error]");
+    const exceptionDeleteAppointments = document.querySelector(
+        "[data-exception-delete-appointments]",
+    );
+    const exceptionDeleteConfirm = document.querySelector("[data-exception-delete-confirm]");
     let lastAppointmentTrigger = null;
     let managedExceptions = [];
     let exceptionDoctors = [];
-    let pendingExceptionStatusRequest = null;
+    let pendingExceptionRequest = null;
     let scheduleRequestId = 0;
     let weeklyRequestId = 0;
     let selectedDoctorId = null;
@@ -1131,7 +1140,12 @@
             statusButton.dataset.nextActive = String(!exception.isActive);
             statusButton.textContent = exception.isActive ? "Desactivar" : "Reactivar";
             if (exception.isActive) statusButton.classList.add("is-danger");
-            actions.append(editButton, statusButton);
+            const deleteButton = document.createElement("button");
+            deleteButton.type = "button";
+            deleteButton.dataset.deleteException = exception.id;
+            deleteButton.textContent = "Eliminar";
+            deleteButton.classList.add("is-danger");
+            actions.append(editButton, statusButton, deleteButton);
             item.append(details, actions);
             exceptionList.append(item);
         }
@@ -1147,7 +1161,7 @@
         exceptionManager.querySelector("[data-exception-loading]").hidden = true;
         exceptionImpact.hidden = true;
         exceptionImpactList.replaceChildren();
-        pendingExceptionStatusRequest = null;
+        pendingExceptionRequest = null;
     }
 
     function showExceptionError(message) {
@@ -1223,7 +1237,10 @@
         exceptionSubmit.focus();
     }
 
-    function renderExceptionImpacts(appointments, willCancelAppointments = false) {
+    function renderExceptionImpacts(
+        appointments,
+        { willCancelAppointments = false } = {},
+    ) {
         exceptionImpactList.replaceChildren();
         for (const appointment of appointments) {
             const item = document.createElement("li");
@@ -1231,15 +1248,63 @@
             exceptionImpactList.append(item);
         }
         if (exceptionImpactMessage) {
-            exceptionImpactMessage.textContent = willCancelAppointments
-                ? "Si confirmas, estas citas se cancelarán y sus notificaciones se pondrán en cola."
-                : "Estas citas coinciden con el periodo. Confirmar solo guardará la excepción; las citas no se modificarán.";
+            if (willCancelAppointments) {
+                exceptionImpactMessage.textContent =
+                    "Si confirmas, estas citas se cancelarán y sus notificaciones se pondrán en cola.";
+            } else {
+                exceptionImpactMessage.textContent =
+                    "Estas citas coinciden con el periodo. Confirmar solo guardará la excepción; las citas no se modificarán.";
+            }
         }
         exceptionImpactConfirm.textContent = willCancelAppointments
             ? "Confirmar cancelación y notificar"
             : "Confirmar y continuar";
         exceptionImpact.hidden = false;
         exceptionImpactConfirm.focus();
+    }
+
+    function openExceptionDeleteDialog(exception) {
+        exceptionImpact.hidden = true;
+        pendingExceptionRequest = {
+            url: `${exceptionsEndpoint}/${exception.id}`,
+            method: "DELETE",
+            action: "delete",
+            body: { confirmImpact: false },
+        };
+        exceptionError.hidden = true;
+        exceptionFeedback.hidden = true;
+        exceptionDeleteMessage.textContent =
+            "¿Seguro que quieres eliminar esta excepción? Esta acción no se puede deshacer.";
+        exceptionDeleteReason.textContent = exception.reason;
+        const typeLabel =
+            exception.type === "Unavailable" ? "No disponible" : "Disponibilidad adicional";
+        exceptionDeleteDetails.textContent = `${exception.doctorName} · ${typeLabel} · ${formatExceptionRange(exception.startAtLocal, exception.endAtLocal)}`;
+        exceptionDeleteError.hidden = true;
+        exceptionDeleteError.textContent = "";
+        exceptionDeleteAppointments.replaceChildren();
+        exceptionDeleteAppointments.hidden = true;
+        exceptionDeleteConfirm.disabled = false;
+        exceptionDeleteConfirm.textContent = "Eliminar excepción";
+        exceptionDeleteDialog.showModal();
+        exceptionDeleteConfirm.focus();
+    }
+
+    function renderExceptionDeleteImpacts(appointments, willCancelAppointments) {
+        exceptionDeleteAppointments.replaceChildren();
+        for (const appointment of appointments) {
+            const item = document.createElement("li");
+            item.textContent = `Cita #${appointment.id} · ${formatExceptionRange(appointment.startAtLocal, appointment.endAtLocal)}`;
+            exceptionDeleteAppointments.append(item);
+        }
+        exceptionDeleteAppointments.hidden = appointments.length === 0;
+        exceptionDeleteMessage.textContent = willCancelAppointments
+            ? "Esta disponibilidad adicional tiene citas confirmadas. Si confirmas, se cancelarán y se encolarán sus notificaciones."
+            : "Hay citas confirmadas dentro de este periodo. Si confirmas, la excepción se eliminará y las citas no se modificarán.";
+        exceptionDeleteConfirm.textContent = willCancelAppointments
+            ? "Confirmar eliminación y cancelación"
+            : "Confirmar eliminación";
+        exceptionDeleteError.hidden = true;
+        exceptionDeleteConfirm.focus();
     }
 
     function collectExceptionForm() {
@@ -1294,15 +1359,15 @@
         }
     }
 
-    async function submitExceptionStatus(request) {
+    async function submitExceptionRequest(request) {
         const response = await fetch(request.url, {
-            method: "PATCH",
+            method: request.method,
             headers: { "Content-Type": "application/json", Accept: "application/json" },
             body: JSON.stringify(request.body),
         });
         const data = await response.json();
         if (response.status === 409 && data.requiresConfirmation) {
-            pendingExceptionStatusRequest = {
+            pendingExceptionRequest = {
                 ...request,
                 body: {
                     ...request.body,
@@ -1312,16 +1377,27 @@
                     ),
                 },
                 willCancelAppointments: data.willCancelAppointments === true,
+                action: request.action,
             };
+            if (request.action === "delete") {
+                renderExceptionDeleteImpacts(
+                    data.affectedAppointments || [],
+                    data.willCancelAppointments === true,
+                );
+                return;
+            }
             renderExceptionImpacts(
                 data.affectedAppointments || [],
-                data.willCancelAppointments === true,
+                { willCancelAppointments: data.willCancelAppointments === true },
             );
             return;
         }
-        if (!response.ok) throw new Error(data.message || "No pudimos actualizar el estado.");
-        pendingExceptionStatusRequest = null;
+        if (!response.ok) throw new Error(data.message || "No pudimos aplicar el cambio.");
+        pendingExceptionRequest = null;
         exceptionImpact.hidden = true;
+        if (request.action === "delete" && exceptionDeleteDialog.open) {
+            exceptionDeleteDialog.close();
+        }
         await loadExceptionManager();
         await loadSchedules();
         exceptionFeedback.textContent = formatExceptionFeedback(data);
@@ -1608,28 +1684,62 @@
             return;
         }
 
+        const deleteButton = event.target.closest("[data-delete-exception]");
+        if (deleteButton) {
+            const exception = managedExceptions.find(
+                (item) => String(item.id) === deleteButton.dataset.deleteException,
+            );
+            if (exception) openExceptionDeleteDialog(exception);
+            return;
+        }
+
         const statusButton = event.target.closest("[data-toggle-exception]");
         if (!statusButton) return;
         statusButton.disabled = true;
         exceptionError.hidden = true;
         exceptionFeedback.hidden = true;
-        const isActive = statusButton.dataset.nextActive === "true";
         try {
-            await submitExceptionStatus({
-                url: `${exceptionsEndpoint}/${statusButton.dataset.toggleException}/status`,
+            const isActive = statusButton.dataset.nextActive === "true";
+            const exceptionId = statusButton.dataset.toggleException;
+            await submitExceptionRequest({
+                url: `${exceptionsEndpoint}/${exceptionId}/status`,
+                method: "PATCH",
+                action: "status",
                 body: { isActive, confirmImpact: false },
             });
         } catch (error) {
-            showExceptionError(error.message || "No pudimos actualizar el estado de la excepción.");
+            showExceptionError(error.message || "No pudimos aplicar el cambio a la excepción.");
         } finally {
             statusButton.disabled = false;
+        }
+    });
+    exceptionDeleteDialog?.addEventListener("close", () => {
+        if (pendingExceptionRequest?.action === "delete") pendingExceptionRequest = null;
+    });
+    exceptionDeleteDialog
+        ?.querySelectorAll("[data-exception-delete-close], [data-exception-delete-cancel]")
+        .forEach((button) => {
+            button.addEventListener("click", () => exceptionDeleteDialog.close());
+        });
+    exceptionDeleteConfirm?.addEventListener("click", async () => {
+        if (!pendingExceptionRequest) return;
+        exceptionDeleteConfirm.disabled = true;
+        exceptionDeleteError.hidden = true;
+        try {
+            await submitExceptionRequest(pendingExceptionRequest);
+        } catch (error) {
+            exceptionDeleteError.textContent = error.message || "No pudimos eliminar la excepción.";
+            exceptionDeleteError.hidden = false;
+            exceptionDeleteError.focus();
+        } finally {
+            if (exceptionDeleteDialog.open) exceptionDeleteConfirm.disabled = false;
         }
     });
     exceptionImpactConfirm?.addEventListener("click", async () => {
         exceptionImpactConfirm.disabled = true;
         try {
-            if (pendingExceptionStatusRequest) {
-                await submitExceptionStatus(pendingExceptionStatusRequest);
+            if (pendingExceptionRequest) {
+                await submitExceptionRequest(pendingExceptionRequest);
             } else if (!exceptionForm.hidden) {
                 exceptionSubmit.dataset.confirmImpact = "true";
                 exceptionImpact.hidden = true;
@@ -1644,7 +1754,7 @@
     exceptionDialog
         ?.querySelector("[data-exception-impact-cancel]")
         ?.addEventListener("click", () => {
-            pendingExceptionStatusRequest = null;
+            pendingExceptionRequest = null;
             exceptionImpact.hidden = true;
             exceptionSubmit.dataset.confirmImpact = "false";
             exceptionSubmit.textContent =

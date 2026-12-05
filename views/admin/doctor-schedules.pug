@@ -519,5 +519,45 @@ html(lang="es")
                     footer.schedule-config-actions
                         button.schedule-config-cancel(type="button", data-exception-impact-cancel) Volver
                         button.schedule-config-submit(type="button", data-exception-impact-confirm) Confirmar y continuar
+            dialog.schedule-exception-delete-dialog(
+                data-exception-delete-dialog,
+                aria-labelledby="exception-delete-title",
+                aria-describedby="exception-delete-message exception-delete-reason exception-delete-details"
+            )
+                section.schedule-exception-delete-panel
+                    header.schedule-exception-delete-heading
+                        div
+                            p.admin-eyebrow Confirmación
+                            h2#exception-delete-title Eliminar excepción
+                        button.schedule-config-close(
+                            type="button",
+                            aria-label="Cerrar confirmación",
+                            data-exception-delete-close
+                        ) ×
+                    p.schedule-exception-delete-message(
+                        role="status",
+                        data-exception-delete-message
+                    ) ¿Seguro que quieres eliminar esta excepción? Esta acción no se puede deshacer.
+                    .schedule-exception-delete-summary
+                        strong(data-exception-delete-reason)
+                        p(data-exception-delete-details)
+                    p.schedule-exception-delete-error(
+                        role="alert",
+                        data-exception-delete-error,
+                        tabindex="-1",
+                        hidden
+                    )
+                    ul.schedule-exception-delete-appointments(
+                        data-exception-delete-appointments,
+                        aria-label="Citas afectadas",
+                        tabindex="0",
+                        hidden
+                    )
+                    footer.schedule-config-actions
+                        button.schedule-config-cancel(type="button", data-exception-delete-cancel) Volver
+                        button.schedule-exception-delete-confirm(
+                            type="button",
+                            data-exception-delete-confirm
+                        ) Eliminar excepción
             script(src="/js/admin-dashboard.js", defer)
             script(src="/js/admin-doctor-schedules.js", defer)
