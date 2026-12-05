@@ -11,6 +11,7 @@ try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     const pageErrors = [];
     page.on("pageerror", (error) => pageErrors.push(error.message));
+    page.on("dialog", (dialog) => dialog.accept());
     await page.setContent(`<!doctype html><html lang="es"><head><meta charset="utf-8"></head><body>
       <main data-doctor-schedules data-endpoint="/api/admin/doctor-schedules" data-weekly-endpoint="/api/admin/doctor-schedules" data-exceptions-endpoint="/api/admin/doctor-schedule-exceptions">
         <form data-schedule-filters><input data-schedule-search><select data-schedule-doctor><option value="">Todos</option></select><select data-schedule-specialty><option value="">Todas</option></select><select data-schedule-status><option value="all">Todos</option></select><input type="date" data-schedule-week value="2026-10-26"><button type="button" data-week-previous></button><button type="button" data-week-next></button><button type="submit">Buscar</button></form>
@@ -27,6 +28,9 @@ try {
           <form data-exception-form hidden><input type="hidden" data-exception-id><select required data-exception-doctor><option value="">Seleccione</option></select><select required data-exception-type><option value="Unavailable">No disponible</option><option value="AdditionalAvailability">Disponibilidad adicional</option></select><input type="datetime-local" step="1800" required data-exception-start><input type="datetime-local" step="1800" required data-exception-end><input type="text" required data-exception-reason><button type="button" data-exception-back>Volver</button><button type="submit" data-exception-submit>Guardar excepción</button></form>
         </section>
         <section data-exception-impact hidden><h3>Citas confirmadas</h3><p>Las citas no se modificarán.</p><ul data-exception-impact-list></ul><button type="button" data-exception-impact-cancel>Volver</button><button type="button" data-exception-impact-confirm>Confirmar y continuar</button></section>
+      </dialog>
+      <dialog class="schedule-exception-delete-dialog" data-exception-delete-dialog>
+        <section class="schedule-exception-delete-panel"><p data-exception-delete-message></p><div class="schedule-exception-delete-summary"><strong data-exception-delete-reason></strong><p data-exception-delete-details></p></div><p data-exception-delete-error tabindex="-1" hidden></p><ul data-exception-delete-appointments hidden></ul><footer class="schedule-config-actions"><button class="schedule-config-cancel" type="button" data-exception-delete-cancel>Volver</button><button class="schedule-exception-delete-confirm" type="button" data-exception-delete-confirm>Eliminar excepción</button></footer></section>
       </dialog>
     </body></html>`);
     await page.addStyleTag({ content: styles });
@@ -79,16 +83,21 @@ try {
 
             const body = JSON.parse(options.body);
             const isStatusRequest = requestUrl.pathname.endsWith("/status");
+            const isDeleteRequest = options.method === "DELETE";
             const exceptionId = isStatusRequest
                 ? Number(requestUrl.pathname.split("/").at(-2))
-                : null;
+                : isDeleteRequest
+                  ? Number(requestUrl.pathname.split("/").at(-1))
+                  : null;
             const currentException = window.exceptions.find(
                 (exception) => exception.id === exceptionId,
             );
             const autoCancel =
-                isStatusRequest &&
-                !body.isActive &&
-                currentException?.type === "AdditionalAvailability";
+                (isStatusRequest && !body.isActive &&
+                    currentException?.type === "AdditionalAvailability") ||
+                (isDeleteRequest &&
+                    currentException?.isActive &&
+                    currentException?.type === "AdditionalAvailability");
             const attemptKey = `${options.method}:${requestUrl.pathname}:${JSON.stringify(body)}`;
             if (
                 !body.confirmImpact &&
@@ -118,6 +127,11 @@ try {
                         ? { ...exception, isActive: body.isActive }
                         : exception,
                 );
+            } else if (isDeleteRequest) {
+                if (autoCancel && body.confirmImpact) window.cancelledAppointments += 1;
+                window.exceptions = window.exceptions.filter(
+                    (exception) => exception.id !== exceptionId,
+                );
             } else if (options.method === "POST") {
                 window.exceptions.push({
                     id: body.type === "AdditionalAvailability" ? 16 : 15,
@@ -141,9 +155,11 @@ try {
             }
             return new Response(
                 JSON.stringify({
-                    message: isStatusRequest
-                        ? "La excepción se actualizó correctamente."
-                        : "La excepción se guardó correctamente.",
+                    message: isDeleteRequest
+                        ? "La excepción se eliminó correctamente."
+                        : isStatusRequest
+                          ? "La excepción se actualizó correctamente."
+                          : "La excepción se guardó correctamente.",
                     affectedAppointmentsReviewed: autoCancel ? 0 : 1,
                     cancelledAppointmentsCount: autoCancel ? 1 : 0,
                     cancellationDetails: autoCancel
@@ -205,6 +221,17 @@ try {
     await page.locator("[data-exception-status]").selectOption("active");
     await page.locator("[data-exception-list] [data-toggle-exception]").waitFor();
 
+    await page.locator("[data-exception-list] [data-delete-exception]").click();
+    await page.locator("[data-exception-delete-dialog]:visible").waitFor();
+    assert.match(await page.locator("[data-exception-delete-message]").textContent(), /Vacaciones/);
+    await page.locator("[data-exception-delete-confirm]").click();
+    await page.locator("[data-exception-delete-appointments]").waitFor({ state: "visible" });
+    assert.match(await page.locator("[data-exception-delete-message]").textContent(), /se eliminará/);
+    assert.match(await page.locator("[data-exception-delete-message]").textContent(), /no se modificarán/);
+    await page.locator("[data-exception-delete-confirm]").click();
+    await page.locator("[data-exception-feedback]").getByText("eliminó correctamente").waitFor();
+    assert.equal(await page.locator("[data-exception-list] [data-delete-exception]").count(), 0);
+
     await page.locator("[data-exception-create]").click();
     await page.locator("[data-exception-form]:visible").waitFor();
     await page.locator("[data-exception-doctor]").selectOption("7");
@@ -227,9 +254,18 @@ try {
         .getByText("Notificaciones encoladas: 1.")
         .waitFor();
 
+    await page.locator("[data-exception-list] [data-delete-exception]").click();
+    await page.locator("[data-exception-delete-dialog]:visible").waitFor();
+    await page.locator("[data-exception-delete-confirm]").click();
+    assert.match(await page.locator("[data-exception-delete-message]").textContent(), /cancelarán/);
+    await page.locator("[data-exception-delete-confirm]").click();
+    await page.locator("[data-exception-feedback]").getByText("eliminó correctamente").waitFor();
+    assert.equal(await page.locator("[data-exception-list] [data-delete-exception]").count(), 0);
+    assert.equal(await page.evaluate(() => window.cancelledAppointments), 2);
+
     const appointmentChanges = await page.evaluate(() => window.appointmentChanges);
     assert.equal(appointmentChanges, 0);
-    assert.equal(await page.evaluate(() => window.cancelledAppointments), 1);
+    assert.equal(await page.evaluate(() => window.cancelledAppointments), 2);
     for (const viewport of [
         { width: 375, height: 812 },
         { width: 768, height: 1024 },
@@ -244,7 +280,7 @@ try {
     }
     assert.deepEqual(pageErrors, []);
     console.log(
-        "PASS: exception creation, editing, status changes, affected-appointment review, and responsive layouts.",
+        "PASS: exception creation, editing, deletion, status changes, appointment review, and responsive layouts.",
     );
 } finally {
     await browser.close();
