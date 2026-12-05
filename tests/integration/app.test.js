@@ -621,6 +621,7 @@ describe("SaludVital application", () => {
             request(app)
                 .patch("/api/admin/doctor-schedule-exceptions/1/status")
                 .send({ isActive: false }),
+            request(app).delete("/api/admin/doctor-schedule-exceptions/1").send({}),
         ];
 
         for (const pendingRequest of requests) {

@@ -12,6 +12,7 @@ jest.unstable_mockModule("../../src/models/associations.js", () => ({
     DoctorAvailability: {},
     DoctorScheduleException: {
         create: jest.fn(),
+        destroy: jest.fn(),
         findAll: jest.fn(),
         findByPk: jest.fn(),
     },
@@ -38,6 +39,7 @@ const {
     getAdminDoctorScheduleExceptions,
     updateAdminDoctorScheduleException,
     updateAdminDoctorScheduleExceptionStatus,
+    deleteAdminDoctorScheduleException,
 } = await import("../../src/modules/admin/services/adminDoctorScheduleExceptionService.js");
 
 const input = {
@@ -63,6 +65,7 @@ function createRecord(overrides = {}) {
         Object.assign(record, values);
         return record;
     });
+    record.destroy = jest.fn(async () => record);
     return record;
 }
 
@@ -178,6 +181,120 @@ describe("admin doctor schedule exception service", () => {
             { transaction },
         );
         expect(models.Appointment.update).toBeUndefined();
+    });
+
+    test("deletes an exception and keeps its previous values in the audit log", async () => {
+        const record = createRecord();
+        models.DoctorScheduleException.findByPk.mockResolvedValue(record);
+
+        const result = await deleteAdminDoctorScheduleException(12, 21);
+
+        expect(record.destroy).toHaveBeenCalledWith({ transaction });
+        expect(AuditLog.create).toHaveBeenCalledWith(
+            expect.objectContaining({
+                action: "AdminDoctorScheduleExceptionDeleted",
+                changes: {
+                    before: {
+                        doctorId: 7,
+                        startAt: "2030-10-28T13:00:00.000Z",
+                        endAt: "2030-10-28T17:00:00.000Z",
+                        type: "Unavailable",
+                        reason: "Permiso personal",
+                        isActive: true,
+                    },
+                    after: null,
+                },
+            }),
+            { transaction },
+        );
+        expect(result).toMatchObject({
+            message: "La excepción se eliminó correctamente.",
+            affectedAppointmentsReviewed: 0,
+            cancelledAppointmentsCount: 0,
+        });
+    });
+
+    test("does not delete an exception when affected appointments still need review", async () => {
+        const record = createRecord();
+        models.DoctorScheduleException.findByPk.mockResolvedValue(record);
+        models.Appointment.findAll.mockResolvedValue([
+            {
+                id: 97,
+                doctor_id: 7,
+                start_at: new Date("2030-10-28T14:00:00.000Z"),
+                end_at: new Date("2030-10-28T14:30:00.000Z"),
+            },
+        ]);
+
+        await expect(deleteAdminDoctorScheduleException(12, 21)).rejects.toMatchObject({
+            statusCode: 409,
+            requiresConfirmation: true,
+            affectedAppointments: [expect.objectContaining({ id: 97 })],
+        });
+
+        expect(record.destroy).not.toHaveBeenCalled();
+        expect(AuditLog.create).not.toHaveBeenCalled();
+        expect(scheduleConfiguration.cancelImpactedAppointments).not.toHaveBeenCalled();
+    });
+
+    test("requires exact review before deleting additional availability and cancelling its appointments", async () => {
+        const record = createRecord({ exception_type: "AdditionalAvailability" });
+        const appointment = {
+            id: 98,
+            doctor_id: 7,
+            start_at: new Date("2030-10-28T14:00:00.000Z"),
+            end_at: new Date("2030-10-28T14:30:00.000Z"),
+            update: jest.fn(),
+        };
+        models.DoctorScheduleException.findByPk.mockResolvedValue(record);
+        models.Appointment.findAll.mockResolvedValue([appointment]);
+        scheduleConfiguration.cancelImpactedAppointments.mockResolvedValue({
+            cancelledCount: 1,
+            queuedNotificationCount: 1,
+        });
+
+        await expect(
+            deleteAdminDoctorScheduleException(12, 21, {
+                confirmImpact: true,
+                confirmedAppointmentIds: [97],
+            }),
+        ).rejects.toMatchObject({
+            statusCode: 409,
+            requiresConfirmation: true,
+            willCancelAppointments: true,
+            affectedAppointments: [expect.objectContaining({ id: 98 })],
+        });
+        expect(record.destroy).not.toHaveBeenCalled();
+        expect(scheduleConfiguration.cancelImpactedAppointments).not.toHaveBeenCalled();
+
+        const result = await deleteAdminDoctorScheduleException(12, 21, {
+            confirmImpact: true,
+            confirmedAppointmentIds: [98],
+        });
+
+        expect(scheduleConfiguration.cancelImpactedAppointments).toHaveBeenCalledWith(
+            { id: 12, email: "admin@saludvital.co" },
+            [appointment],
+            transaction,
+            {
+                reason: "La cita se canceló porque el administrador eliminó la disponibilidad adicional del médico.",
+                auditCause: "AdditionalAvailabilityDeleted",
+            },
+        );
+        expect(record.destroy).toHaveBeenCalledWith({ transaction });
+        expect(result).toMatchObject({
+            cancelledAppointmentsCount: 1,
+            queuedNotificationCount: 1,
+        });
+    });
+
+    test("returns not found when the exception to delete does not exist", async () => {
+        models.DoctorScheduleException.findByPk.mockResolvedValue(null);
+
+        await expect(deleteAdminDoctorScheduleException(12, 404)).rejects.toMatchObject({
+            statusCode: 404,
+        });
+        expect(AuditLog.create).not.toHaveBeenCalled();
     });
 
     test("deactivates and reactivates without deleting the exception", async () => {

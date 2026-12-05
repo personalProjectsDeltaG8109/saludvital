@@ -23,6 +23,7 @@ const ACTION_LABELS = {
     AdminDoctorScheduleExceptionActivated: "Activación de excepción",
     AdminDoctorScheduleExceptionCreated: "Creación de excepción",
     AdminDoctorScheduleExceptionDeactivated: "Desactivación de excepción",
+    AdminDoctorScheduleExceptionDeleted: "Eliminación de excepción",
     AdminDoctorScheduleExceptionUpdated: "Actualización de excepción",
     AdminDoctorScheduleUpdated: "Actualización de horario",
     AdminSpecialtyActivated: "Activación de especialidad",

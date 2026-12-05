@@ -7,6 +7,7 @@ import { getAdminDoctorSchedules } from "../services/adminDoctorScheduleService.
 import { getAdminDoctorWeeklySchedule } from "../services/adminDoctorWeeklyScheduleService.js";
 import {
     createAdminDoctorScheduleException,
+    deleteAdminDoctorScheduleException,
     getAdminDoctorScheduleExceptions,
     updateAdminDoctorScheduleException,
     updateAdminDoctorScheduleExceptionStatus,
@@ -179,6 +180,37 @@ adminRoutes.patch(
         try {
             return res.json(
                 await updateAdminDoctorScheduleExceptionStatus(
+                    req.auth.userId,
+                    req.params.exceptionId,
+                    req.body,
+                ),
+            );
+        } catch (error) {
+            if (error.statusCode) {
+                return res.status(error.statusCode).json({
+                    message: error.message,
+                    ...(error.requiresConfirmation
+                        ? {
+                              requiresConfirmation: true,
+                              affectedAppointments: error.affectedAppointments,
+                              ...(error.willCancelAppointments
+                                  ? { willCancelAppointments: true }
+                                  : {}),
+                          }
+                        : {}),
+                });
+            }
+            return next(error);
+        }
+    },
+);
+adminRoutes.delete(
+    "/api/admin/doctor-schedule-exceptions/:exceptionId",
+    ...requireAdministrator,
+    async (req, res, next) => {
+        try {
+            return res.json(
+                await deleteAdminDoctorScheduleException(
                     req.auth.userId,
                     req.params.exceptionId,
                     req.body,
