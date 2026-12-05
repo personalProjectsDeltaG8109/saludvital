@@ -2,7 +2,7 @@
 
 ## Delivered behavior
 
-- The WhatsApp assistant offers **SMS** and **Correo electrónico** as selectable options after a patient enters a document number. The user can select an interactive option, reply with its number, or type the channel name.
+- The WhatsApp assistant offers **SMS (Recomendado)** first and **Correo electrónico** as selectable options after a patient enters a document number. The user can select an interactive option, reply with its number, or type the channel name, including “SMS (Recomendado)”.
 - The assistant does not show a masked or complete destination. SMS is eligible only for the patient's Colombian profile phone after the patient verifies that number in **Perfil > Seguridad del celular**. Email is eligible only for the account's verified email address.
 - A document that cannot be matched can be retried up to three times. Repeated channel delivery failures also return the conversation to the main menu after three attempts.
 - Verification codes contain six digits, expire after five minutes, and allow at most five incorrect submissions. Requests have a 60-second cooldown and a limit of five per patient and per WhatsApp conversation in one hour.

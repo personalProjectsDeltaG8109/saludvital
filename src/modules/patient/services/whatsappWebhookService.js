@@ -295,7 +295,7 @@ async function findPatientForVerification(documentNumber) {
 }
 
 const IDENTITY_CHANNEL_OPTIONS = [
-    { id: "identity_channel:sms", title: "SMS" },
+    { id: "identity_channel:sms", title: "SMS (Recomendado)" },
     { id: "identity_channel:email", title: "Correo electrónico" },
 ];
 const IDENTITY_CODE_PROMPT =
@@ -316,7 +316,9 @@ function parseIdentityChannel(text) {
     if (["correo", "correo electronico", "email", "e-mail"].includes(normalizedText)) {
         return "email";
     }
-    if (normalizedText === "sms" || normalizedText === "mensaje de texto") return "sms";
+    if (["sms", "sms (recomendado)", "mensaje de texto"].includes(normalizedText)) {
+        return "sms";
+    }
     return null;
 }
 

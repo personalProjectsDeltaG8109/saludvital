@@ -609,7 +609,7 @@ describe("WhatsApp chatbot appointment safeguards", () => {
             expect.objectContaining({ step: "identity_channel", verificationPatientId: null }),
         );
         expect(mockSendWhatsApp.sendWhatsAppReply.mock.lastCall[0].options).toEqual([
-            { id: "identity_channel:sms", title: "SMS" },
+            { id: "identity_channel:sms", title: "SMS (Recomendado)" },
             { id: "identity_channel:email", title: "Correo electr\u00f3nico" },
         ]);
         expect(mockSendWhatsApp.sendWhatsAppReply.mock.lastCall[0].text).not.toMatch(/@|\d{4}/);
@@ -709,7 +709,7 @@ describe("WhatsApp chatbot appointment safeguards", () => {
         );
     });
 
-    test("requests the identity code by SMS after an explicit choice", async () => {
+    test("accepts the recommended SMS label as a typed channel choice", async () => {
         const conversation = createConversation(
             { step: "identity_channel", intent: "book", verificationPatientId: 12 },
             null,
@@ -722,7 +722,7 @@ describe("WhatsApp chatbot appointment safeguards", () => {
                 id: "inbound-identity-sms-choice",
                 from: "573001234567",
                 type: "text",
-                interactive: { list_reply: { id: "identity_channel:sms" } },
+                text: { body: "SMS (Recomendado)" },
             }),
         );
 
