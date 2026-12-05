@@ -224,9 +224,13 @@ try {
 
     await page.locator("[data-exception-list] [data-delete-exception]").click();
     await page.locator("[data-exception-delete-dialog]:visible").waitFor();
-    assert.match(await page.locator("[data-exception-delete-message]").textContent(), /Vacaciones/);
+    assert.equal(await page.locator("[data-exception-delete-reason]").textContent(), "Vacaciones");
     await page.locator("[data-exception-delete-confirm]").click();
     await page.locator("[data-exception-delete-appointments]").waitFor({ state: "visible" });
+    await page
+        .locator("[data-exception-delete-message]")
+        .filter({ hasText: /no se modificarán/ })
+        .waitFor();
     assert.match(
         await page.locator("[data-exception-delete-message]").textContent(),
         /se eliminará/,
@@ -261,9 +265,22 @@ try {
         .getByText("Notificaciones encoladas: 1.")
         .waitFor();
 
-    await page.locator("[data-exception-list] [data-delete-exception]").click();
+    await page.locator("[data-exception-status]").selectOption("all");
+    const additionalException = page
+        .locator("[data-exception-list] li")
+        .filter({ hasText: "Jornada adicional" });
+    await additionalException.locator("[data-toggle-exception]").click();
+    await page.locator("[data-exception-impact]:visible").waitFor();
+    await page.locator("[data-exception-impact-confirm]").click();
+    await additionalException.getByText("Activa", { exact: true }).waitFor();
+
+    await additionalException.locator("[data-delete-exception]").click();
     await page.locator("[data-exception-delete-dialog]:visible").waitFor();
     await page.locator("[data-exception-delete-confirm]").click();
+    await page
+        .locator("[data-exception-delete-message]")
+        .filter({ hasText: /se cancelarán/ })
+        .waitFor();
     assert.match(await page.locator("[data-exception-delete-message]").textContent(), /cancelarán/);
     await page.locator("[data-exception-delete-confirm]").click();
     await page.locator("[data-exception-feedback]").getByText("eliminó correctamente").waitFor();
