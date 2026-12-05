@@ -479,6 +479,7 @@
 }
 
 .sv-action-arrow {
+    --sv-action-arrow-color: var(--sv-blue);
     position: absolute;
     top: 20px;
     right: 17px;
@@ -486,25 +487,60 @@
     height: 35px;
     display: grid;
     place-items: center;
+    border: 1px solid #d6edf9;
     border-radius: 50%;
     color: var(--sv-blue);
     background: #e6f6ff;
-    font-size: 23px;
+    transition:
+        transform 0.18s,
+        color 0.18s,
+        background-color 0.18s,
+        border-color 0.18s;
+}
+
+.sv-action-arrow svg {
+    width: 18px;
+    height: 18px;
+    display: block;
+    transition: transform 0.18s;
+}
+
+.sv-action-card:hover .sv-action-arrow,
+.sv-action-card:focus-visible .sv-action-arrow {
+    transform: translateX(2px);
+    border-color: transparent;
+    color: #fff;
+    background: var(--sv-action-arrow-color);
+}
+
+.sv-action-card:hover .sv-action-arrow svg,
+.sv-action-card:focus-visible .sv-action-arrow svg {
+    transform: translateX(1px);
 }
 
 .action-green ~ .sv-action-arrow {
+    --sv-action-arrow-color: #00a875;
     color: #00a875;
     background: #e5fbf2;
 }
 
 .action-purple ~ .sv-action-arrow {
+    --sv-action-arrow-color: #7c4df1;
     color: #7c4df1;
     background: #f2edff;
 }
 
 .action-teal ~ .sv-action-arrow {
+    --sv-action-arrow-color: #00a5ad;
     color: #00a5ad;
     background: #e5fafb;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sv-action-arrow,
+    .sv-action-arrow svg {
+        transition: none;
+    }
 }
 
 .sv-action-card strong {
