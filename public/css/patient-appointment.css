@@ -574,7 +574,7 @@ button.booking-day:not(:disabled):hover {
 
 @media (max-width: 760px) {
     .booking-page .sv-sidebar {
-        width: min(280px, 84vw);
+        width: var(--sv-sidebar-drawer-width, min(85vw, 320px));
         padding-top: 17px;
     }
     .booking-content {

@@ -698,8 +698,15 @@
 }
 
 .appointments-page .sv-main {
-    margin-left: 205px;
-    width: calc(100% - 205px);
+    margin-left: var(--sv-sidebar-width, 280px);
+    width: calc(100% - var(--sv-sidebar-width, 280px));
+}
+
+@media (max-width: 900px) and (min-width: 761px) {
+    .appointments-page .sv-main {
+        width: 100%;
+        margin-left: 0;
+    }
 }
 
 @media (max-width: 1000px) and (min-width: 761px) {
