@@ -26,6 +26,7 @@ const EVENT_DESCRIPTIONS = {
     AdminDoctorScheduleExceptionActivated: "Se activó una excepción de horario",
     AdminDoctorScheduleExceptionCreated: "Se creó una excepción de horario",
     AdminDoctorScheduleExceptionDeactivated: "Se desactivó una excepción de horario",
+    AdminDoctorScheduleExceptionDeleted: "Se eliminó una excepción de horario",
     AdminDoctorScheduleExceptionUpdated: "Se actualizó una excepción de horario",
     AdminDoctorScheduleUpdated: "Se actualizó un horario médico",
     AdminSpecialtyActivated: "Se activó una especialidad",

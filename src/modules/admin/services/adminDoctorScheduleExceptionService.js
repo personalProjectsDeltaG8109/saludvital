@@ -485,3 +485,83 @@ export async function updateAdminDoctorScheduleExceptionStatus(actorId, rawId, i
         };
     });
 }
+
+export async function deleteAdminDoctorScheduleException(actorId, rawId, input = {}) {
+    const exceptionId = parsePositiveId(rawId, "una excepción");
+
+    return database.transaction(async (transaction) => {
+        const record = await DoctorScheduleException.findByPk(exceptionId, {
+            transaction,
+            lock: transaction.LOCK.UPDATE,
+        });
+        if (!record) throw serviceError("No encontramos la excepción seleccionada.", 404);
+
+        const previousValues = auditValues(record);
+        const before = {
+            doctorId: record.doctor_id,
+            startAt: record.start_at,
+            endAt: record.end_at,
+            isActive: record.is_active,
+        };
+        const autoCancelAppointments =
+            record.is_active && record.exception_type === "AdditionalAvailability";
+        const { records: appointmentRecords, affectedAppointments } =
+            await findAffectedAppointments(before, null, transaction);
+
+        if (autoCancelAppointments && affectedAppointments.length > 0) {
+            const currentAppointmentIds = affectedAppointments
+                .map((appointment) => String(appointment.id))
+                .sort();
+            const confirmedAppointmentIds = Array.isArray(input.confirmedAppointmentIds)
+                ? [...new Set(input.confirmedAppointmentIds.map(String))].sort()
+                : [];
+            const reviewedAppointmentsMatch =
+                input.confirmImpact === true &&
+                currentAppointmentIds.length === confirmedAppointmentIds.length &&
+                currentAppointmentIds.every(
+                    (appointmentId, index) => appointmentId === confirmedAppointmentIds[index],
+                );
+
+            if (!reviewedAppointmentsMatch) {
+                throw serviceError(
+                    "Revisa las citas confirmadas que se cancelarían al eliminar esta disponibilidad adicional.",
+                    409,
+                    {
+                        requiresConfirmation: true,
+                        willCancelAppointments: true,
+                        affectedAppointments,
+                    },
+                );
+            }
+        }
+        if (!autoCancelAppointments) requireImpactConfirmation(affectedAppointments, input);
+
+        const actor = await getAdministrator(actorId, transaction);
+        const cancellation = autoCancelAppointments
+            ? await cancelImpactedAppointments(actor, appointmentRecords, transaction, {
+                  reason:
+                      "La cita se canceló porque el administrador eliminó la disponibilidad adicional del médico.",
+                  auditCause: "AdditionalAvailabilityDeleted",
+              })
+            : { cancelledCount: 0, queuedNotificationCount: 0 };
+
+        await writeAudit(
+            actor,
+            "AdminDoctorScheduleExceptionDeleted",
+            record.id,
+            previousValues,
+            null,
+            "Administrator deleted a doctor schedule exception.",
+            transaction,
+        );
+        await record.destroy({ transaction });
+
+        return {
+            affectedAppointmentsReviewed: autoCancelAppointments ? 0 : affectedAppointments.length,
+            cancelledAppointmentsCount: cancellation.cancelledCount,
+            queuedNotificationCount: cancellation.queuedNotificationCount,
+            cancellationDetails: formatScheduleCancellationDetails(cancellation),
+            message: "La excepción se eliminó correctamente.",
+        };
+    });
+}
