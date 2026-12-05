@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, jest, test } from "@jest/globals";
+import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 
 const gte = Symbol("gte");
 const mockModels = {
@@ -148,6 +148,10 @@ async function requestBookingSpecialtyList(count) {
 }
 
 describe("WhatsApp chatbot appointment safeguards", () => {
+    afterEach(() => {
+        jest.useRealTimers();
+    });
+
     beforeEach(() => {
         jest.clearAllMocks();
         process.env.META_WHATSAPP_PHONE_NUMBER_ID = "phone-number";
@@ -240,6 +244,73 @@ describe("WhatsApp chatbot appointment safeguards", () => {
         expect(mockSendWhatsApp.sendWhatsAppReply).toHaveBeenCalledWith(
             expect.objectContaining({ text: expect.stringContaining("número de documento") }),
         );
+    });
+
+    test("restarts identity verification instead of reading appointments after the session expires", async () => {
+        const conversation = createConversation({ step: "booking_specialty", intent: "book" }, 12);
+        conversation.identity_verified_until = new Date(Date.now() - 1000);
+        mockConversation.findOne.mockResolvedValue(conversation);
+        mockModels.Patient.findByPk.mockResolvedValue({ user: { id: 42 } });
+
+        await processMetaWhatsAppWebhook(
+            createWebhook({
+                id: "inbound-expired-session",
+                from: "573001234567",
+                type: "text",
+                text: { body: "1" },
+            }),
+        );
+
+        expect(conversation.chatbot_state).toEqual({
+            step: "identity_document",
+            intent: "book",
+            identityDocumentAttempts: 0,
+        });
+        expect(mockAppointmentService.getAvailableSpecialties).not.toHaveBeenCalled();
+    });
+
+    test("sets a fixed 15-minute identity session and does not extend it with activity", async () => {
+        const start = new Date("2026-12-04T15:00:00.000Z");
+        jest.useFakeTimers();
+        jest.setSystemTime(start);
+        const conversation = createConversation(
+            { step: "identity_code", intent: "book", verificationPatientId: 12, challengeId: 19 },
+            null,
+        );
+        conversation.identity_verified_until = null;
+        mockConversation.findOne.mockResolvedValue(conversation);
+        mockIdentityVerification.verifyWhatsAppIdentityCode.mockResolvedValue({
+            status: "verified",
+            patient: createIdentityPatient(),
+        });
+        mockModels.Patient.findByPk.mockResolvedValue({ user: { id: 42 } });
+        mockAppointmentService.getAvailableSpecialties.mockResolvedValue([
+            { id: 2, name: "Medicina general" },
+        ]);
+
+        await processMetaWhatsAppWebhook(
+            createWebhook({
+                id: "inbound-valid-identity-code",
+                from: "573001234567",
+                type: "text",
+                text: { body: "123456" },
+            }),
+        );
+
+        const expiresAt = conversation.identity_verified_until.getTime();
+        expect(expiresAt).toBe(start.getTime() + 15 * 60 * 1000);
+
+        jest.advanceTimersByTime(60 * 1000);
+        await processMetaWhatsAppWebhook(
+            createWebhook({
+                id: "inbound-session-activity",
+                from: "573001234567",
+                type: "text",
+                text: { body: "menu" },
+            }),
+        );
+
+        expect(conversation.identity_verified_until.getTime()).toBe(expiresAt);
     });
 
     test("does not reactivate or reply to a blocked WhatsApp conversation", async () => {

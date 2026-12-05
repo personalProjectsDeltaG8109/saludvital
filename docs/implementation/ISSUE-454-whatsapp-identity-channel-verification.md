@@ -16,4 +16,4 @@ The migration adds `patients.phone_verified_at`, the `patient_phone_verification
 
 ## Verification
 
-The implementation is covered by unit tests for both channel selections, account and contact binding, verified destinations, challenge expiration and attempts, profile-phone verification, the migration, and chatbot retry behavior. The repository CI additionally runs MySQL integration tests, formatting, lint, CSS compilation, and Playwright flows.
+The implementation is covered by unit tests for both channel selections, account and contact binding, verified destinations, challenge expiration and attempts, cooldown and hourly limits, cross-conversation replay, ambiguous provider outcomes, fixed-session expiry, profile-phone verification, the migration, and chatbot retry behavior. The repository CI additionally runs MySQL integration tests, formatting, lint, CSS compilation, and Playwright flows.

@@ -171,6 +171,127 @@ describe("WhatsApp identity verification service", () => {
         expect(mockEmail.sendWhatsAppIdentityCode).not.toHaveBeenCalled();
     });
 
+    test("enforces the per-patient resend cooldown", async () => {
+        mockVerification.findOne.mockResolvedValueOnce({ id: 87 });
+
+        const result = await issueWhatsAppIdentityCode({
+            patientId: patient.id,
+            conversation,
+            channel: "email",
+        });
+
+        expect(result).toEqual({ status: "rate_limited" });
+        expect(mockVerification.create).not.toHaveBeenCalled();
+        expect(mockEmail.sendWhatsAppIdentityCode).not.toHaveBeenCalled();
+    });
+
+    test.each([
+        ["patient", 5, 0],
+        ["conversation", 0, 5],
+    ])(
+        "enforces the hourly request limit for the %s",
+        async (_scope, patientCount, conversationCount) => {
+            mockVerification.count
+                .mockResolvedValueOnce(patientCount)
+                .mockResolvedValueOnce(conversationCount);
+
+            const result = await issueWhatsAppIdentityCode({
+                patientId: patient.id,
+                conversation,
+                channel: "email",
+            });
+
+            expect(result).toEqual({ status: "rate_limited" });
+            expect(mockVerification.create).not.toHaveBeenCalled();
+            expect(mockEmail.sendWhatsAppIdentityCode).not.toHaveBeenCalled();
+        },
+    );
+
+    test("serializes rate checks under patient and conversation row locks", async () => {
+        await issueWhatsAppIdentityCode({
+            patientId: patient.id,
+            conversation,
+            channel: "email",
+        });
+
+        expect(mockPatient.findByPk).toHaveBeenCalledWith(
+            patient.id,
+            expect.objectContaining({
+                transaction: mockTransaction,
+                lock: mockTransaction.LOCK.UPDATE,
+            }),
+        );
+        expect(mockConversation.findByPk).toHaveBeenCalledWith(
+            conversation.id,
+            expect.objectContaining({
+                transaction: mockTransaction,
+                lock: mockTransaction.LOCK.UPDATE,
+            }),
+        );
+    });
+
+    test("does not allow a challenge from another conversation to be replayed", async () => {
+        const otherConversation = {
+            ...conversation,
+            id: 6,
+            wa_contact_id: "573009999999",
+        };
+        mockConversation.findByPk.mockResolvedValueOnce(otherConversation);
+
+        const result = await verifyWhatsAppIdentityCode({
+            patientId: patient.id,
+            challengeId: 88,
+            conversation: otherConversation,
+            code: "123456",
+        });
+
+        expect(result).toEqual({ status: "expired" });
+        expect(mockVerification.findOne).toHaveBeenCalledWith(
+            expect.objectContaining({
+                where: expect.objectContaining({
+                    conversation_id: otherConversation.id,
+                    wa_contact_id: otherConversation.wa_contact_id,
+                }),
+            }),
+        );
+    });
+
+    test("rejects an expired challenge before checking its code", async () => {
+        mockVerification.findOne.mockResolvedValue(null);
+
+        const result = await verifyWhatsAppIdentityCode({
+            patientId: patient.id,
+            challengeId: 88,
+            conversation,
+            code: "123456",
+        });
+
+        expect(result).toEqual({ status: "expired" });
+        const query = mockVerification.findOne.mock.calls[0][0];
+        expect(query.where.expires_at[operators.gt]).toBeInstanceOf(Date);
+    });
+
+    test("does not automatically fall back when the email provider outcome is ambiguous", async () => {
+        const challenge = { id: 88, update: jest.fn().mockResolvedValue(undefined) };
+        const providerError = new Error("delivery outcome unknown");
+        providerError.deliveryOutcome = "unknown";
+        mockVerification.create.mockResolvedValueOnce(challenge);
+        mockEmail.sendWhatsAppIdentityCode.mockRejectedValueOnce(providerError);
+
+        const result = await issueWhatsAppIdentityCode({
+            patientId: patient.id,
+            conversation,
+            channel: "email",
+        });
+
+        expect(result).toEqual({ status: "unknown", challengeId: 88 });
+        expect(challenge.update).toHaveBeenCalledWith({
+            send_status: "Unknown",
+            invalidated_at: null,
+        });
+        expect(mockSms.sendSms).not.toHaveBeenCalled();
+    });
+
     test("invalidates a challenge after the fifth incorrect code", async () => {
         const challenge = createChallenge({ attempt_count: 4 });
         mockVerification.findOne.mockResolvedValue(challenge);
