@@ -93,7 +93,8 @@ try {
                 (exception) => exception.id === exceptionId,
             );
             const autoCancel =
-                (isStatusRequest && !body.isActive &&
+                (isStatusRequest &&
+                    !body.isActive &&
                     currentException?.type === "AdditionalAvailability") ||
                 (isDeleteRequest &&
                     currentException?.isActive &&
@@ -226,8 +227,14 @@ try {
     assert.match(await page.locator("[data-exception-delete-message]").textContent(), /Vacaciones/);
     await page.locator("[data-exception-delete-confirm]").click();
     await page.locator("[data-exception-delete-appointments]").waitFor({ state: "visible" });
-    assert.match(await page.locator("[data-exception-delete-message]").textContent(), /se eliminará/);
-    assert.match(await page.locator("[data-exception-delete-message]").textContent(), /no se modificarán/);
+    assert.match(
+        await page.locator("[data-exception-delete-message]").textContent(),
+        /se eliminará/,
+    );
+    assert.match(
+        await page.locator("[data-exception-delete-message]").textContent(),
+        /no se modificarán/,
+    );
     await page.locator("[data-exception-delete-confirm]").click();
     await page.locator("[data-exception-feedback]").getByText("eliminó correctamente").waitFor();
     assert.equal(await page.locator("[data-exception-list] [data-delete-exception]").count(), 0);

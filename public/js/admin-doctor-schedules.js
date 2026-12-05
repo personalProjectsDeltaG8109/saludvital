@@ -1237,10 +1237,7 @@
         exceptionSubmit.focus();
     }
 
-    function renderExceptionImpacts(
-        appointments,
-        { willCancelAppointments = false } = {},
-    ) {
+    function renderExceptionImpacts(appointments, { willCancelAppointments = false } = {}) {
         exceptionImpactList.replaceChildren();
         for (const appointment of appointments) {
             const item = document.createElement("li");
@@ -1386,10 +1383,9 @@
                 );
                 return;
             }
-            renderExceptionImpacts(
-                data.affectedAppointments || [],
-                { willCancelAppointments: data.willCancelAppointments === true },
-            );
+            renderExceptionImpacts(data.affectedAppointments || [], {
+                willCancelAppointments: data.willCancelAppointments === true,
+            });
             return;
         }
         if (!response.ok) throw new Error(data.message || "No pudimos aplicar el cambio.");

@@ -539,8 +539,7 @@ export async function deleteAdminDoctorScheduleException(actorId, rawId, input =
         const actor = await getAdministrator(actorId, transaction);
         const cancellation = autoCancelAppointments
             ? await cancelImpactedAppointments(actor, appointmentRecords, transaction, {
-                  reason:
-                      "La cita se canceló porque el administrador eliminó la disponibilidad adicional del médico.",
+                  reason: "La cita se canceló porque el administrador eliminó la disponibilidad adicional del médico.",
                   auditCause: "AdditionalAvailabilityDeleted",
               })
             : { cancelledCount: 0, queuedNotificationCount: 0 };
