@@ -17,13 +17,72 @@
         return element;
     }
 
-    function addInfoBlock(container, title, value) {
-        const article = createElement("article", "clinical-info-block");
-        const content = createElement("div");
-        content.append(createElement("h3", null, title));
-        content.append(createElement("p", null, value || "No hay información registrada."));
-        article.append(content);
-        container.append(article);
+    const recordTypes = {
+        summary: {
+            label: "Resumen",
+            path: "M7 3h10v3h3v15H4V6h3V3Zm0 3h10V3H7v3Zm1 5h8m-8 4h8m-8 4h5",
+        },
+        diagnosis: {
+            label: "Diagnóstico",
+            path: "M7 3v5a5 5 0 0 0 10 0V3m-12 0h4m6 0h4m-7 10v3a5 5 0 0 0 10 0v-2m-2 0a2 2 0 1 0 4 0 2 2 0 0 0-4 0Z",
+        },
+        treatment: {
+            label: "Tratamiento",
+            path: "m9 15 6-6m-8 9-2-2a4 4 0 0 1 0-6l4-4a4 4 0 0 1 6 0l2 2m-2-2 2-2a4 4 0 0 1 6 6l-4 4a4 4 0 0 1-6 0l-2-2",
+        },
+        order: {
+            label: "Orden médica",
+            path: "M8 3h8v3h4v15H4V6h4V3Zm0 3h8V3H8v3Zm0 5h8m-8 4h8m-8 4h5",
+        },
+        vitals: {
+            label: "Signos vitales",
+            path: "M3 12h4l3-7 4 14 3-7h4",
+        },
+    };
+
+    function createRecordCard(type, title, consultationDate) {
+        const definition = recordTypes[type];
+        const card = createElement("article", "clinical-record-item clinical-record-" + type);
+        const icon = createElement("span", "clinical-record-icon");
+        icon.setAttribute("aria-hidden", "true");
+        const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        svg.setAttribute("viewBox", "0 0 24 24");
+        const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        path.setAttribute("d", definition.path);
+        svg.append(path);
+        icon.append(svg);
+
+        const copy = createElement("div", "clinical-record-copy");
+        const heading = createElement("div", "clinical-record-heading");
+        heading.append(createElement("h3", null, title || definition.label));
+        heading.append(createElement("span", "clinical-record-tag", definition.label));
+        copy.append(heading);
+        if (consultationDate) {
+            copy.append(
+                createElement("p", "clinical-record-date", "Consulta del " + consultationDate),
+            );
+        }
+        card.append(icon, copy);
+        return { card, copy };
+    }
+
+    function appendTextCard(container, type, title, value, consultationDate) {
+        const { card, copy } = createRecordCard(type, title, consultationDate);
+        copy.append(
+            createElement(
+                "p",
+                "clinical-record-description",
+                value || "No hay información registrada.",
+            ),
+        );
+        container.append(card);
+    }
+
+    function appendTabHeading(panel, title, countLabel) {
+        const heading = createElement("div", "clinical-record-section-heading");
+        heading.append(createElement("h3", null, title));
+        if (countLabel) heading.append(createElement("span", null, countLabel));
+        panel.append(heading);
     }
 
     function createDetailTabs(record) {
@@ -31,7 +90,9 @@
         tabList.setAttribute("role", "tablist");
         tabList.setAttribute("aria-label", "Secciones del detalle clínico");
         const panel = createElement("div", "clinical-detail-content");
+        panel.id = "clinical-detail-tabpanel";
         panel.setAttribute("role", "tabpanel");
+        panel.setAttribute("aria-labelledby", "clinical-detail-tab-summary");
 
         [
             ["summary", "Resumen"],
@@ -40,16 +101,34 @@
         ].forEach(([key, label], index) => {
             const button = createElement("button", index === 0 ? "is-active" : "", label);
             button.type = "button";
+            button.id = "clinical-detail-tab-" + key;
+            button.tabIndex = index === 0 ? 0 : -1;
             button.setAttribute("role", "tab");
             button.setAttribute("aria-selected", String(index === 0));
+            button.setAttribute("aria-controls", panel.id);
             button.dataset.detailTab = key;
             button.addEventListener("click", () => {
                 tabList.querySelectorAll("[role='tab']").forEach((tab) => {
                     const selected = tab === button;
                     tab.classList.toggle("is-active", selected);
                     tab.setAttribute("aria-selected", String(selected));
+                    tab.tabIndex = selected ? 0 : -1;
                 });
+                panel.setAttribute("aria-labelledby", button.id);
                 renderTabContent(panel, record, key);
+            });
+            button.addEventListener("keydown", (event) => {
+                const tabs = [...tabList.querySelectorAll("[role='tab']")];
+                let nextIndex;
+                if (event.key === "ArrowRight") nextIndex = (index + 1) % tabs.length;
+                else if (event.key === "ArrowLeft")
+                    nextIndex = (index + tabs.length - 1) % tabs.length;
+                else if (event.key === "Home") nextIndex = 0;
+                else if (event.key === "End") nextIndex = tabs.length - 1;
+                else return;
+                event.preventDefault();
+                tabs[nextIndex].focus();
+                tabs[nextIndex].click();
             });
             tabList.append(button);
         });
@@ -58,35 +137,67 @@
         return { tabList, panel };
     }
 
+    function appendFieldList(container, fields, className) {
+        const available = fields.filter(
+            ([, value]) => value !== null && value !== undefined && value !== "",
+        );
+        if (!available.length) return;
+        const list = createElement("dl", className);
+        available.forEach(([label, value]) => {
+            const row = createElement("div");
+            row.append(createElement("dt", null, label), createElement("dd", null, value));
+            list.append(row);
+        });
+        container.append(list);
+    }
+
+    function recordCount(count) {
+        return count + (count === 1 ? " registro" : " registros");
+    }
+
     function renderTabContent(panel, record, tab) {
         panel.replaceChildren();
+        const date = record.date_label;
         if (tab === "summary") {
-            addInfoBlock(panel, "Motivo de consulta", record.symptoms);
-            addInfoBlock(
+            appendTabHeading(panel, "Resumen", "Información de la atención");
+            appendTextCard(panel, "summary", "Motivo de consulta", record.symptoms, date);
+            appendTextCard(
                 panel,
+                "summary",
                 "Evaluación médica",
                 record.clinical_notes || record.patient_feeling,
+                date,
             );
             if (record.vital_signs && Object.keys(record.vital_signs).length) {
-                const vitals = createElement("article", "clinical-vitals");
-                vitals.append(createElement("h3", null, "Signos vitales"));
-                const list = createElement("dl");
-                Object.entries(record.vital_signs).forEach(([name, value]) => {
-                    const row = createElement("div");
-                    row.append(createElement("dt", null, name.replaceAll("_", " ")));
-                    row.append(createElement("dd", null, value));
-                    list.append(row);
-                });
-                vitals.append(list);
-                panel.append(vitals);
+                const { card, copy } = createRecordCard("vitals", "Signos vitales", date);
+                const labels = {
+                    bloodPressure: "Presión arterial",
+                    heartRate: "Frecuencia cardiaca",
+                    temperature: "Temperatura",
+                    weight: "Peso",
+                    height: "Estatura",
+                    bmi: "IMC",
+                };
+                appendFieldList(
+                    copy,
+                    Object.entries(record.vital_signs).map(([name, value]) => [
+                        labels[name] || name.replaceAll("_", " "),
+                        value,
+                    ]),
+                    "clinical-record-fields",
+                );
+                panel.append(card);
             }
-            if (record.recommendations)
-                addInfoBlock(panel, "Recomendaciones", record.recommendations);
+            if (record.recommendations) {
+                appendTextCard(panel, "summary", "Recomendaciones", record.recommendations, date);
+            }
             return;
         }
 
         if (tab === "diagnoses") {
-            if (!record.diagnoses.length) {
+            const diagnoses = record.diagnoses || [];
+            appendTabHeading(panel, "Diagnósticos", recordCount(diagnoses.length));
+            if (!diagnoses.length) {
                 panel.append(
                     createElement(
                         "p",
@@ -96,42 +207,44 @@
                 );
                 return;
             }
-            record.diagnoses.forEach((diagnosis) => {
-                const item = createElement("article", "clinical-record-item");
-                const copy = createElement("div");
-                copy.append(createElement("h3", null, diagnosis.diagnosis));
-                if (diagnosis.notes) copy.append(createElement("p", null, diagnosis.notes));
-                item.append(copy);
-                panel.append(item);
+            diagnoses.forEach((diagnosis) => {
+                const { card, copy } = createRecordCard("diagnosis", diagnosis.diagnosis, date);
+                if (diagnosis.notes) {
+                    copy.append(createElement("p", "clinical-record-description", diagnosis.notes));
+                }
+                panel.append(card);
             });
             return;
         }
 
-        const treatments = record.prescriptions.flatMap((prescription) => prescription.items || []);
+        const treatments = (record.prescriptions || []).flatMap(
+            (prescription) => prescription.items || [],
+        );
+        const orders = record.medical_orders || [];
+        appendTabHeading(panel, "Tratamientos", recordCount(treatments.length + orders.length));
         treatments.forEach((treatment) => {
-            const item = createElement("article", "clinical-record-item");
-            const copy = createElement("div");
-            copy.append(createElement("h3", null, treatment.medication_name));
-            copy.append(
-                createElement(
-                    "p",
-                    null,
-                    [treatment.dosage, treatment.frequency, treatment.duration]
-                        .filter(Boolean)
-                        .join(" · "),
-                ),
+            const { card, copy } = createRecordCard("treatment", treatment.medication_name, date);
+            appendFieldList(
+                copy,
+                [
+                    ["Dosis", treatment.dosage],
+                    ["Frecuencia", treatment.frequency],
+                    ["Duración", treatment.duration],
+                ],
+                "clinical-record-fields",
             );
-            if (treatment.instructions)
-                copy.append(createElement("small", null, treatment.instructions));
-            item.append(copy);
-            panel.append(item);
+            if (treatment.instructions) {
+                const instructions = createElement("p", "clinical-record-description");
+                instructions.append(
+                    createElement("strong", null, "Indicaciones. "),
+                    document.createTextNode(treatment.instructions),
+                );
+                copy.append(instructions);
+            }
+            panel.append(card);
         });
-        (record.medical_orders || []).forEach((order) => {
-            const item = createElement("article", "clinical-record-item");
-            item.append(createElement("div", null, order));
-            panel.append(item);
-        });
-        if (!treatments.length && !(record.medical_orders || []).length) {
+        orders.forEach((order) => appendTextCard(panel, "order", "Orden médica", order, date));
+        if (!treatments.length && !orders.length) {
             panel.append(
                 createElement(
                     "p",

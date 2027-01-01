@@ -528,7 +528,7 @@
     min-height: 42px;
     margin-top: 4px;
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     border-bottom: 1px solid #e3edf6;
 }
 
@@ -556,106 +556,183 @@
     content: "";
 }
 
+.clinical-detail-tabs button:focus-visible {
+    outline: 2px solid #087bd3;
+    outline-offset: -3px;
+}
+
 .clinical-detail-content {
-    padding: 5px 2px 0;
+    min-width: 0;
+    padding: 14px 2px 4px;
+    display: grid;
+    gap: 10px;
 }
 
-.clinical-info-block {
-    min-height: 54px;
-    padding: 7px 2px;
+.clinical-record-section-heading {
     display: flex;
-    align-items: start;
-    gap: 8px;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 4px 12px;
 }
 
-.clinical-info-icon {
-    color: #078bed;
-    font-size: 20px;
-    font-weight: 700;
-    text-align: center;
-}
-
-.clinical-info-block h3,
-.clinical-vitals h3,
-.clinical-record-item h3 {
-    margin: 0 0 2px;
+.clinical-record-section-heading h3 {
+    margin: 0;
     color: #0b3978;
-    font-size: 12px;
+    font-size: 16px;
     font-weight: 750;
 }
 
-.clinical-info-block p,
-.clinical-record-item p,
-.clinical-record-item small {
-    margin: 0;
+.clinical-record-section-heading span {
     color: #526a89;
-    font-size: 10px;
-    line-height: 1.4;
-}
-
-.clinical-vitals {
-    margin: 3px 0 7px;
-    padding: 7px;
-    border-radius: 9px;
-    background: #f1f8fd;
-}
-
-.clinical-vitals dl {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 5px;
-}
-
-.clinical-vitals dl div {
-    min-width: 0;
-    padding: 5px 3px;
-    border-radius: 6px;
-    background: #fff;
-    text-align: center;
-}
-
-.clinical-vitals dt {
-    color: #617894;
-    font-size: 9px;
-    text-transform: capitalize;
-}
-
-.clinical-vitals dd {
-    margin: 3px 0 0;
-    color: #0e3c78;
-    font-size: 10px;
-    font-weight: 700;
+    font-size: 12px;
 }
 
 .clinical-record-item {
-    min-height: 62px;
-    padding: 9px 4px;
+    min-width: 0;
+    padding: 14px;
     display: grid;
-    grid-template-columns: 34px minmax(0, 1fr);
+    grid-template-columns: 40px minmax(0, 1fr);
     align-items: start;
-    gap: 9px;
-    border-bottom: 1px solid #e9f0f6;
+    gap: 12px;
+    border: 1px solid #d8e6f4;
+    border-radius: 13px;
+    background: #fff;
+    break-inside: avoid;
 }
 
 .clinical-record-icon {
-    width: 32px;
-    height: 32px;
+    width: 40px;
+    height: 40px;
     display: grid;
     place-items: center;
-    border-radius: 9px;
-    color: #078bed;
+    border-radius: 11px;
+    color: #0876c4;
     background: #e7f5ff;
 }
 
-.clinical-record-icon.icon-document {
-    color: #ad751d;
-    background: #fff3df;
+.clinical-record-icon svg {
+    width: 22px;
+    height: 22px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.clinical-record-diagnosis .clinical-record-icon,
+.clinical-record-vitals .clinical-record-icon {
+    color: #087d69;
+    background: #e1f7f0;
+}
+
+.clinical-record-treatment .clinical-record-icon,
+.clinical-record-order .clinical-record-icon {
+    color: #7040c4;
+    background: #f0e9ff;
+}
+
+.clinical-record-copy {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.clinical-record-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 12px;
+}
+
+.clinical-record-heading h3 {
+    min-width: 0;
+    margin: 0;
+    color: #0b3978;
+    font-size: 15px;
+    font-weight: 750;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+}
+
+.clinical-record-tag {
+    padding: 3px 9px;
+    border-radius: 999px;
+    color: #0867ad;
+    background: #e7f5ff;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.clinical-record-diagnosis .clinical-record-tag,
+.clinical-record-vitals .clinical-record-tag {
+    color: #08735f;
+    background: #e1f7f0;
+}
+
+.clinical-record-treatment .clinical-record-tag,
+.clinical-record-order .clinical-record-tag {
+    color: #6335af;
+    background: #f0e9ff;
+}
+
+.clinical-record-description {
+    margin: 0;
+    color: #344f70;
+    font-size: 14px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+
+.clinical-record-fields {
+    margin: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 105px), 1fr));
+    gap: 8px;
+}
+
+.clinical-record-fields div {
+    min-width: 0;
+    padding: 8px;
+    border-radius: 8px;
+    background: #f2f8fd;
+}
+
+.clinical-record-fields dt {
+    color: #526a89;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.clinical-record-fields dd {
+    margin: 2px 0 0;
+    color: #173f70;
+    font-size: 13px;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+.clinical-record-date {
+    order: 2;
+    margin: 0;
+    padding-top: 8px;
+    border-top: 1px solid #e3edf6;
+    color: #526a89;
+    font-size: 12px;
 }
 
 .clinical-tab-empty {
-    margin: 18px 4px;
-    color: #586f89;
-    font-size: 12px;
+    margin: 0;
+    padding: 18px 12px;
+    border: 1px solid #d8e6f4;
+    border-radius: 12px;
+    color: #526a89;
+    background: #f5faff;
+    font-size: 14px;
     text-align: center;
 }
 
@@ -976,11 +1053,24 @@
     }
 
     .clinical-detail-tabs button {
-        font-size: 10px;
+        font-size: 12px;
     }
 
-    .clinical-vitals dl {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+    .clinical-record-item {
+        padding: 11px;
+        grid-template-columns: 34px minmax(0, 1fr);
+        gap: 9px;
+    }
+
+    .clinical-record-icon {
+        width: 34px;
+        height: 34px;
+        border-radius: 9px;
+    }
+
+    .clinical-record-icon svg {
+        width: 19px;
+        height: 19px;
     }
 
     .clinical-history-pagination {
@@ -1034,7 +1124,7 @@
     }
 
     .clinical-detail-tabs button {
-        font-size: 9px;
+        font-size: 11px;
     }
 }
 

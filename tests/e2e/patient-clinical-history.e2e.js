@@ -64,13 +64,36 @@ try {
                 time_label: "08:00 a. m. - 08:30 a. m.",
                 symptoms: "Consulta de control",
                 clinical_notes: "Notas de seguimiento",
-                vital_signs: {},
+                vital_signs: consultationId === 42 ? { heartRate: 72 } : {},
                 diagnoses:
                     consultationId === 42
-                        ? [{ diagnosis: "Diagnóstico registrado", notes: "Nota clínica" }]
+                        ? [
+                              {
+                                  diagnosis: "Diagnóstico de demostración",
+                                  notes: "Nota clínica de prueba con una descripción suficientemente larga para comprobar que se distribuye por el ancho disponible.",
+                              },
+                              { diagnosis: "Segundo registro de prueba", notes: "" },
+                          ]
                         : [],
-                prescriptions: [],
-                medical_orders: [],
+                prescriptions:
+                    consultationId === 42
+                        ? [
+                              {
+                                  items: [
+                                      {
+                                          medication_name: "Tratamiento de demostración",
+                                          dosage: "Dosis de prueba",
+                                          frequency: "Frecuencia de prueba",
+                                          duration: "Duración de prueba",
+                                          instructions:
+                                              "Indicaciones ficticias para verificar el diseño.",
+                                      },
+                                  ],
+                              },
+                          ]
+                        : [],
+                medical_orders: consultationId === 42 ? ["Orden ficticia de prueba"] : [],
+                recommendations: consultationId === 42 ? "Recomendación de prueba" : null,
             };
             return { ok: true, json: async () => ({ consultation }) };
         };
@@ -81,6 +104,25 @@ try {
     const tabs = page.locator("[data-consultation-detail] [data-detail-tab]");
     await tabs.first().waitFor({ state: "visible" });
     assert.equal(await tabs.count(), 3);
+    assert.equal(await page.getByText("Consulta de control").isVisible(), true);
+    assert.equal(await page.getByText("Frecuencia cardiaca").isVisible(), true);
+
+    await tabs.first().focus();
+    await page.keyboard.press("ArrowRight");
+    const diagnoses = page.locator(".clinical-record-diagnosis");
+    assert.equal(await diagnoses.count(), 2);
+    assert.equal(await tabs.nth(1).getAttribute("aria-selected"), "true");
+    assert.equal(await page.getByText("2 registros").isVisible(), true);
+    assert.equal(await page.getByText("Diagnóstico de demostración").isVisible(), true);
+
+    await page.keyboard.press("ArrowRight");
+    assert.equal(await page.locator(".clinical-record-treatment").count(), 1);
+    assert.equal(await page.locator(".clinical-record-order").count(), 1);
+    assert.equal(await page.getByText("Dosis de prueba").isVisible(), true);
+    assert.equal(
+        await page.getByText("Indicaciones ficticias para verificar el diseño.").isVisible(),
+        true,
+    );
 
     const search = page.locator("[data-consultation-search]");
     const cards = page.locator("[data-consultation-card]");
@@ -112,13 +154,39 @@ try {
         true,
     );
 
-    for (const width of [375, 760, 768, 1024, 1440]) {
+    for (const width of [320, 375, 760, 768, 1024, 1440]) {
         await page.setViewportSize({ width, height: 900 });
         const overflow = await page.evaluate(
             () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
         );
+        const cardLayout = await page.locator(".clinical-record-item").evaluateAll((cards) =>
+            cards.map((card) => {
+                const copy = card.querySelector(".clinical-record-copy");
+                return {
+                    card: card.getBoundingClientRect().width,
+                    copy: copy.getBoundingClientRect().width,
+                    overflow: copy.scrollWidth > copy.clientWidth,
+                };
+            }),
+        );
+        assert.ok(
+            cardLayout.every((entry) => entry.copy > entry.card * 0.55 && !entry.overflow),
+            "Clinical card text must use the available width at " + width + "px.",
+        );
         assert.equal(overflow, false, `Clinical history must not overflow at ${width}px.`);
     }
+
+    await cards.nth(1).click();
+    await tabs.nth(1).click();
+    assert.equal(
+        await page.getByText("No hay diagnósticos registrados para esta consulta.").isVisible(),
+        true,
+    );
+    await tabs.nth(2).click();
+    assert.equal(
+        await page.getByText("No hay tratamientos registrados para esta consulta.").isVisible(),
+        true,
+    );
 
     const racePage = await context.newPage();
     await racePage.setContent(html);
